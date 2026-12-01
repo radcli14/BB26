@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BNO055 Live IMU Stream – Arduino Uno Q</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --text:#e6e8ee; --muted:#8a90a0;
+          --x:#ff5c5c; --y:#4cd97b; --z:#4c9cff; }
+  * { box-sizing: border-box; }
+  html, body { height:100%; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text);
+         display:flex; flex-direction:column; overflow:hidden; }
+
+  header { display:flex; justify-content:space-between; align-items:center; padding:8px 16px; flex:none; }
+  h1 { font-size:1rem; margin:0; font-weight:600; }
+  #status { font-size:.8rem; color:var(--muted); }
+  #status.on::before  { content:"● "; color:var(--y); }
+  #status.off::before { content:"● "; color:var(--x); }
+
+  /* Top strip: three equal signal panels, 25% of screen height */
+  .signals { display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; padding:0 16px 10px;
+             height:25vh; flex:none; }
+  .panel { background:var(--card); border-radius:8px; padding:8px 10px; display:flex; flex-direction:column;
+           min-width:0; min-height:0; }
+  .panel-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex:none; }
+  .panel h2 { font-size:.7rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0;
+              white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .vals { font-size:.85rem; font-variant-numeric: tabular-nums; white-space:nowrap; }
+  .vals span { display:inline-block; min-width:4.2em; text-align:right; }
+  .panel canvas { flex:1; width:100%; min-height:0; display:block; margin-top:4px; }
+  .x { color:var(--x); } .y { color:var(--y); } .z { color:var(--z); }
+
+  /* Hero: full-width 3D viewer fills the remaining height */
+  #viewer { position:relative; flex:1; min-height:0; background:radial-gradient(circle at 50% 40%, #1a1f29, #0b0d11); }
+  #viewer canvas { display:block; }
+  #viewerMsg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+               color:var(--muted); font-size:.9rem; pointer-events:none; }
+  #euler { position:absolute; top:12px; left:16px; font-variant-numeric: tabular-nums; pointer-events:none;
+           font-size:.9rem; line-height:1.5; color:#e6e8eecc; }
+  #euler b { display:inline-block; width:4.5em; font-weight:400; color:var(--muted); }
+
+  /* Drive pad overlaid on the viewer */
+  #drive { position:absolute; right:16px; bottom:16px; display:grid; gap:6px;
+           grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 56px) auto;
+           grid-template-areas: ". fwd ." "left stop right" ". back ." "speed speed speed"; }
+  #drive button { border:1px solid #ffffff22; border-radius:10px; background:#181b22d9; color:var(--text);
+                  font-size:1.3rem; cursor:pointer; touch-action:none; user-select:none; -webkit-user-select:none; }
+  #drive button:hover { background:#232834e6; }
+  #drive button.active { background:#4c9cff; border-color:#4c9cff; color:#0f1115; }
+  #drive .stop { font-size:.75rem; letter-spacing:.06em; color:var(--muted); }
+  #drive label { grid-area:speed; font-size:.75rem; color:var(--muted); display:flex; align-items:center; gap:6px; }
+  #drive input { flex:1; min-width:0; width:0; }
+
+  /* De-emphasized footnote */
+  footer { flex:none; padding:4px 16px 6px; font-size:.7rem; color:var(--muted); display:flex; gap:14px;
+           font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BNO055 Live IMU Stream</h1>
+  <span id="status" class="off">Disconnected</span>
+</header>
+
+<section class="signals">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Acceleration · m/s²</h2>
+      <div class="vals"><span class="x" id="ax">–</span><span class="y" id="ay">–</span><span class="z" id="az">–</span></div>
+    </div>
+    <canvas id="plotAcc"></canvas>
+  </div>
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Linear accel (no gravity) · m/s²</h2>
+      <div class="vals"><span class="x" id="lx">–</span><span class="y" id="ly">–</span><span class="z" id="lz">–</span></div>
+    </div>
+    <canvas id="plotLin"></canvas>
+  </div>
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Angular velocity · deg/s</h2>
+      <div class="vals"><span class="x" id="gx">–</span><span class="y" id="gy">–</span><span class="z" id="gz">–</span></div>
+    </div>
+    <canvas id="plotGyr"></canvas>
+  </div>
+</section>
+
+<div id="viewer">
+  <div id="viewerMsg">Loading ArduinoMotion.glb…</div>
+  <div id="euler">
+    <div><b>Heading</b><span id="h">–</span>°</div>
+    <div><b>Roll</b><span id="r">–</span>°</div>
+    <div><b>Pitch</b><span id="p">–</span>°</div>
+  </div>
+  <div id="drive" aria-label="Drive controls">
+    <button data-cmd="fwd"   style="grid-area:fwd"   title="Forward (↑ / W)">▲</button>
+    <button data-cmd="left"  style="grid-area:left"  title="Spin left (← / A)">⟲</button>
+    <button data-cmd="stop"  style="grid-area:stop"  class="stop" title="Stop (Space)">STOP</button>
+    <button data-cmd="right" style="grid-area:right" title="Spin right (→ / D)">⟳</button>
+    <button data-cmd="back"  style="grid-area:back"  title="Backward (↓ / S)">▼</button>
+    <label>Speed <input id="speed" type="range" min="10" max="100" value="50"> <span id="speedVal">50</span></label>
+  </div>
+</div>
+
+<footer>
+  <span>Calibration (0–3): sys <span id="cs">–</span> · gyro <span id="cg">–</span> · accel <span id="ca">–</span> · mag <span id="cm">–</span></span>
+  <span id="rate">– Hz</span>
+  <span>Plots: last 5 s · <span class="x">X</span> <span class="y">Y</span> <span class="z">Z</span></span>
+</footer>
+
+<!-- Served by the App Lab WebUI brick -->
+<script src="libs/socket.io.min.js"></script>
+<script>
+  const N = 250;                       // 5 s of history at 50 Hz
+  const $ = id => document.getElementById(id);
+  const hist = { acc: [[],[],[]], lin: [[],[],[]], gyr: [[],[],[]] };
+  let latest = null, count = 0;
+
+  const socket = io(`http://${window.location.host}`);
+  socket.on("connect",    () => { $("status").textContent = "Connected";    $("status").className = "on"; });
+  socket.on("disconnect", () => { $("status").textContent = "Disconnected"; $("status").className = "off"; });
+
+  socket.on("imu", d => {
+    latest = d; window.imu = d; count++;   // window.imu is read by the three.js module below
+    push(hist.acc, d.accel);
+    push(hist.lin, d.linear);
+    if (d.gyro) push(hist.gyr, d.gyro);
+  });
+
+  function push(buf, v) {
+    for (let i = 0; i < 3; i++) { buf[i].push(v[i]); if (buf[i].length > N) buf[i].shift(); }
+  }
+
+  function drawPlot(canvas, buf, range) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = "#ffffff22"; ctx.beginPath(); ctx.moveTo(0, h/2); ctx.lineTo(w, h/2); ctx.stroke();
+    ctx.fillStyle = "#8a90a0"; ctx.font = "10px system-ui";
+    ctx.fillText(`+${range}`, 4, 11); ctx.fillText(`-${range}`, 4, h - 3);
+    ["#ff5c5c", "#4cd97b", "#4c9cff"].forEach((c, i) => {
+      ctx.strokeStyle = c; ctx.lineWidth = 1.5; ctx.beginPath();
+      buf[i].forEach((v, k) => {
+        const x = (k / (N - 1)) * w;
+        const y = h/2 - (Math.max(-range, Math.min(range, v)) / range) * (h/2);
+        k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      });
+      ctx.stroke();
+    });
+  }
+
+  const f = v => v.toFixed(2);
+  const set3 = (ids, v, fmt = f) => ids.forEach((id, i) => $(id).textContent = fmt(v[i]));
+  function render() {
+    if (latest) {
+      const d = latest;
+      set3(["ax","ay","az"], d.accel);
+      set3(["lx","ly","lz"], d.linear);
+      if (d.gyro) set3(["gx","gy","gz"], d.gyro, v => v.toFixed(1));
+      $("h").textContent = d.heading.toFixed(1); $("r").textContent = d.roll.toFixed(1); $("p").textContent = d.pitch.toFixed(1);
+      $("cs").textContent = d.calib[0]; $("cg").textContent = d.calib[1];
+      $("ca").textContent = d.calib[2]; $("cm").textContent = d.calib[3];
+    }
+    drawPlot($("plotAcc"), hist.acc, 20);    // m/s²
+    drawPlot($("plotLin"), hist.lin, 10);    // m/s²
+    drawPlot($("plotGyr"), hist.gyr, 250);   // deg/s
+    requestAnimationFrame(render);
+  }
+  requestAnimationFrame(render);
+
+  setInterval(() => { $("rate").textContent = `${count} Hz`; count = 0; }, 1000);
+
+  // ---------- Drive controls (hold to drive; release = stop) ----------
+  // {left, right} wheel directions; positive = forward for that wheel.
+  const MOVES = { fwd: [1, 1], back: [-1, -1], left: [1, -1], right: [-1, 1], stop: [0, 0] };
+  const KEYS  = { ArrowUp:"fwd", KeyW:"fwd", ArrowDown:"back", KeyS:"back",
+                  ArrowLeft:"left", KeyA:"left", ArrowRight:"right", KeyD:"right", Space:"stop" };
+  let activeCmd = "stop", resendTimer = null;
+
+  $("speed").addEventListener("input", e => { $("speedVal").textContent = e.target.value; });
+  // Hand focus back to the page after using the slider, so the arrow keys drive instead of moving it
+  $("speed").addEventListener("change", e => e.target.blur());
+
+  function sendDrive() {
+    const k = +$("speed").value, [l, r] = MOVES[activeCmd];
+    socket.emit("drive", { left: l * k, right: r * k });
+  }
+  function startDrive(cmd) {
+    if (cmd === activeCmd) return;
+    activeCmd = cmd;
+    document.querySelectorAll("#drive button").forEach(b =>
+      b.classList.toggle("active", b.dataset.cmd === cmd && cmd !== "stop"));
+    sendDrive();
+    clearInterval(resendTimer);
+    // Re-send while held: the MCU stops on its own if commands stop arriving (500 ms)
+    if (cmd !== "stop") resendTimer = setInterval(sendDrive, 150);
+  }
+  const stopDrive = () => startDrive("stop");
+
+  document.querySelectorAll("#drive button").forEach(b => {
+    b.addEventListener("pointerdown", e => { e.preventDefault(); b.setPointerCapture(e.pointerId); startDrive(b.dataset.cmd); });
+    b.addEventListener("pointerup", stopDrive);
+    b.addEventListener("pointercancel", stopDrive);
+    b.addEventListener("contextmenu", e => e.preventDefault());   // long-press menu on touch screens
+  });
+  window.addEventListener("keydown", e => {
+    if (KEYS[e.code] && e.target.tagName !== "INPUT") { e.preventDefault(); if (!e.repeat) startDrive(KEYS[e.code]); }
+  });
+  window.addEventListener("keyup", e => { if (KEYS[e.code] === activeCmd) stopDrive(); });
+  window.addEventListener("blur", stopDrive);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stopDrive(); });
+  socket.on("disconnect", stopDrive);
+</script>
+
+<!-- three.js from CDN (needs internet on the viewing device; see notes to serve it locally) -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+  import * as THREE from "three";
+  import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+  // ---- Whole scene is Z-up to match the GLB and the BNO055 body frame (X right, Y forward, Z up).
+  THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
+
+  // ---- Mounting correction if the model's axes don't line up with the sensor's (degrees).
+  const MODEL_OFFSET_DEG = { x: 0, y: 0, z: 0 };
+  // ---- Quaternion conventions (only needed if the model doesn't match the board):
+  // CONJUGATE: set true if every rotation comes out reversed (sensor gives world->body instead of body->world).
+  // WORLD_YAW_DEG: rotates the sensor's reference frame about Z, e.g. if "zero" points north instead of east.
+  const CONJUGATE = false;
+  const WORLD_YAW_DEG = 0;
+
+  const el = document.getElementById("viewer");
+  const msg = document.getElementById("viewerMsg");
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  el.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 100);
+  camera.up.set(0, 0, 1);
+  camera.position.set(1.8, -2.4, 1.4);   // front-right, slightly above (looking toward +Y)
+  camera.lookAt(0, 0, 0);
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.5));
+  const sun = new THREE.DirectionalLight(0xffffff, 2);
+  sun.position.set(2, 4, 3);
+  scene.add(sun);
+
+  const grid = new THREE.GridHelper(4, 16, 0x335, 0x223);
+  grid.rotation.x = Math.PI / 2;          // GridHelper is built in XZ; lay it in the XY ground plane
+  grid.position.z = -0.8;
+  scene.add(grid);
+  scene.add(new THREE.AxesHelper(1.2));   // world frame: X red, Y green, Z blue (up)
+
+  // imuFrame gets the sensor rotation; the model sits inside it with a fixed mounting offset
+  const imuFrame = new THREE.Group();
+  scene.add(imuFrame);
+
+  new GLTFLoader().load(
+    "ArduinoMotion.glb",
+    (gltf) => {
+      const model = gltf.scene;
+      // Center the model and scale its largest dimension to ~1.5 units
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      model.position.sub(center);
+      const holder = new THREE.Group();
+      holder.add(model);
+      holder.scale.setScalar(1.5 / Math.max(size.x, size.y, size.z));
+      holder.rotation.set(
+        THREE.MathUtils.degToRad(MODEL_OFFSET_DEG.x),
+        THREE.MathUtils.degToRad(MODEL_OFFSET_DEG.y),
+        THREE.MathUtils.degToRad(MODEL_OFFSET_DEG.z)
+      );
+      imuFrame.add(holder);
+      msg.remove();
+    },
+    undefined,
+    (err) => { msg.textContent = "Could not load ArduinoMotion.glb"; console.error(err); }
+  );
+
+  function resize() {
+    const w = el.clientWidth, h = el.clientHeight;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(el);
+  resize();
+
+  const target = new THREE.Quaternion();
+  const worldYaw = new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(0, 0, 1), THREE.MathUtils.degToRad(WORLD_YAW_DEG));
+
+  renderer.setAnimationLoop(() => {
+    const d = window.imu;
+    if (d && d.quat) {
+      const [w, x, y, z] = d.quat;
+      target.set(x, y, z, w).normalize();          // three.js order is (x, y, z, w); normalize removes the 2^14 scale
+      if (CONJUGATE) target.invert();
+      target.premultiply(worldYaw);                 // q_display = q_world_offset * q_sensor
+      imuFrame.quaternion.slerp(target, 0.5);       // light smoothing; set to 1 for raw
+    }
+    renderer.render(scene, camera);
+  });
+</script>
+</body>
+</html>
