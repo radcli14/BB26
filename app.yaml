@@ -1,0 +1,5 @@
+name: BB26
+description: Frankenstein BOE-Bot on Arduino UNO Q — live BNO055 IMU dashboard with 3D orientation and web drive controls
+icon: 🤖
+bricks:
+  - arduino:web_ui: {}
