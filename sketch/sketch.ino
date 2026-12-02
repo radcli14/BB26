@@ -13,8 +13,9 @@ unsigned long lastStreamTime = 0;
 const int streamPeriod = 20;   // 50 Hz
 
 // --- Drive servos (continuous rotation, BOE-Bot style)
-const int LEFT_SERVO_PIN  = 6;   // shield OUT6
-const int RIGHT_SERVO_PIN = 5;   // shield OUT5
+// Wired so that D5 drives the bot's LEFT wheel and D6 its RIGHT wheel (left/right seen from behind).
+const int LEFT_SERVO_PIN  = 5;   // shield OUT5
+const int RIGHT_SERVO_PIN = 6;   // shield OUT6
 Servo leftServo, rightServo;
 
 // Per-wheel center pulse (us). Speed 0 no longer uses these (it cuts the pulses),
@@ -42,8 +43,8 @@ void drive(int left, int right)
 {
   left  = constrain(left,  -100, 100);
   right = constrain(right, -100, 100);
-  setWheel(leftServo,  LEFT_SERVO_PIN,  LEFT_STOP_US,  -1, left);
-  setWheel(rightServo, RIGHT_SERVO_PIN, RIGHT_STOP_US, +1, right);
+  setWheel(leftServo,  LEFT_SERVO_PIN,  LEFT_STOP_US,  +1, left);
+  setWheel(rightServo, RIGHT_SERVO_PIN, RIGHT_STOP_US, -1, right);
 }
 
 // --- Remote drive commands from the Linux side (web UI -> Python -> Bridge)
