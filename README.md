@@ -49,7 +49,7 @@ BB26/
 - `battery` link added: an 80 × 55 × 15 mm pack with 2.5 mm fillets, lying on the chassis top plate under the deck, with an estimated 110 g mass
 - Simple collision shapes: boxes for the chassis, deck, board and battery, cylinders for the drive wheels, and a sphere for the tail-wheel ball
 
-Total mass is about 350 g, with the center of mass 19 mm behind the drive axle and 51 mm above the ground. The viewer loads the URDF with [urdf-loader](https://github.com/gkjohnson/urdf-loaders) and uses a small custom loader for the `.glb` board mesh.
+Total mass is about 350 g, with the center of mass 21 mm behind the drive axle and 51 mm above the ground. The viewer loads the URDF with [urdf-loader](https://github.com/gkjohnson/urdf-loaders) and uses a small custom loader for the `.glb` board mesh.
 
 ## Install on the UNO Q
 

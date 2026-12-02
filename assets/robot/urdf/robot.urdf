@@ -445,8 +445,8 @@
         <child link="uno_q_board" />
     </joint>
     <joint name="battery_mount" type="fixed">
-        <!-- Front face against the rear edge of the chassis' center cable hole, centered left-right, resting on the top plate -->
-        <origin xyz="-0.0343463 -0.0821456 0.0075" rpy="0 -0 0" />
+        <!-- Front face 7 mm behind the rear edge of the chassis' center cable hole, centered left-right, resting on the top plate -->
+        <origin xyz="-0.0343463 -0.0891456 0.0075" rpy="0 -0 0" />
         <parent link="chassis" />
         <child link="battery" />
     </joint>
