@@ -88,7 +88,7 @@
 </section>
 
 <div id="viewer">
-  <div id="viewerMsg">Loading ArduinoMotion.glb…</div>
+  <div id="viewerMsg">Loading BB26 model…</div>
   <div id="euler">
     <div><b>Heading</b><span id="h">–</span>°</div>
     <div><b>Roll</b><span id="r">–</span>°</div>
@@ -225,15 +225,18 @@
 {
   "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "urdf-loader": "https://cdn.jsdelivr.net/npm/urdf-loader@0.13.1/src/URDFLoader.js"
   }
 }
 </script>
 <script type="module">
   import * as THREE from "three";
   import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+  import URDFLoader from "urdf-loader";
 
-  // ---- Whole scene is Z-up to match the GLB and the BNO055 body frame (X right, Y forward, Z up).
+  // ---- Whole scene is Z-up to match the URDF and the BNO055 body frame (X forward, Y left, Z up).
   THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
   // ---- Mounting correction if the model's axes don't line up with the sensor's (degrees).
@@ -273,29 +276,44 @@
   const imuFrame = new THREE.Group();
   scene.add(imuFrame);
 
-  new GLTFLoader().load(
-    "ArduinoMotion.glb",
-    (gltf) => {
-      const model = gltf.scene;
-      // Center the model and scale its largest dimension to ~1.5 units
-      const box = new THREE.Box3().setFromObject(model);
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      model.position.sub(center);
-      const holder = new THREE.Group();
-      holder.add(model);
-      holder.scale.setScalar(1.5 / Math.max(size.x, size.y, size.z));
-      holder.rotation.set(
-        THREE.MathUtils.degToRad(MODEL_OFFSET_DEG.x),
-        THREE.MathUtils.degToRad(MODEL_OFFSET_DEG.y),
-        THREE.MathUtils.degToRad(MODEL_OFFSET_DEG.z)
-      );
-      imuFrame.add(holder);
-      msg.remove();
-    },
-    undefined,
-    (err) => { msg.textContent = "Could not load ArduinoMotion.glb"; console.error(err); }
-  );
+  // ---- BB26 robot from URDF (assets/robot): STL chassis/wheels + photogrammetry GLB of the board.
+  // Every mesh goes through one LoadingManager, so onLoad fires once the whole robot is in.
+  const manager = new THREE.LoadingManager();
+  const urdf = new URDFLoader(manager);
+  urdf.packages = { robot: "./robot" };              // package://robot/... -> assets/robot/...
+  const stlDefault = urdf.defaultMeshLoader.bind(urdf);
+  urdf.loadMeshCb = (path, mgr, material, done) => {  // urdf-loader has no GLB support built in
+    if (/\.glb$/i.test(path)) {
+      new GLTFLoader(mgr).load(path, (g) => done(g.scene), undefined, (e) => done(null, e));
+    } else {
+      stlDefault(path, mgr, material, done);
+    }
+  };
+
+  let robot = null;
+  urdf.load("./robot/urdf/robot.urdf", (r) => { robot = r; });
+
+  manager.onLoad = () => {
+    if (!robot) return;
+    // Center the robot on its bounding box (the rotation pivot) and scale it to ~1.5 scene units
+    const box = new THREE.Box3().setFromObject(robot);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const k = 1.5 / Math.max(size.x, size.y, size.z);
+    robot.position.sub(center);
+    const holder = new THREE.Group();
+    holder.add(robot);
+    holder.scale.setScalar(k);
+    holder.rotation.set(
+      THREE.MathUtils.degToRad(MODEL_OFFSET_DEG.x),
+      THREE.MathUtils.degToRad(MODEL_OFFSET_DEG.y),
+      THREE.MathUtils.degToRad(MODEL_OFFSET_DEG.z)
+    );
+    imuFrame.add(holder);
+    grid.position.z = (box.min.z - center.z) * k;   // grid under the wheels when the robot is level
+    msg.remove();
+  };
+  manager.onError = (url) => { msg.textContent = `Could not load ${url.split("/").pop()}`; console.error(url); };
 
   function resize() {
     const w = el.clientWidth, h = el.clientHeight;
