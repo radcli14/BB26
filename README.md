@@ -17,7 +17,7 @@ BB26 is a Parallax BOE-Bot chassis and servos brought back to life on an **Ardui
 |---|---|
 | Arduino UNO Q | MCU runs the sketch; Linux runs Python and the web UI |
 | Arduino 9 Axes Motion Shield | BNO055 over I2C, in NDOF fusion mode |
-| 2× Parallax continuous-rotation servos | Left on **D6** (shield OUT6), right on **D5** (shield OUT5) |
+| 2× Parallax continuous-rotation servos | Left wheel on **D5** (shield OUT5), right wheel on **D6** (shield OUT6) |
 | 5–6 V servo supply (recommended) | Tie its ground to the board's ground |
 
 > **Check the servo plug against the shield's 3-pin connectors before powering up.** The shield's TinkerKit connectors carry the signal on the middle pin, but a servo plug has power (red) in the middle. Use jumper wires if they don't match.
