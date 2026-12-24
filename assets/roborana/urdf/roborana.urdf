@@ -1,0 +1,223 @@
+<!--Onshape export, restructured: the UNO Q is one link, the shield is one link, and each screw or nut is part of its parent link. The chassis is the base link, with its origin at the midpoint of the drive axle: X forward, Y left, Z up-->
+<robot name="roborana">
+    <link name="uno_q">
+        <inertial>
+            <mass value="0.03476124" />
+            <origin xyz="0.001281328 0.0005261366 0.0005827767" rpy="0 0 0" />
+            <inertia ixx="1.09205e-05" ixy="9.226875e-07" ixz="-2.453142e-08" iyy="1.527266e-05" iyz="-1.798592e-07" izz="2.513613e-05" />
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0" />
+            <geometry>
+                <mesh filename="package://roborana/meshes/uno_q.glb" scale="1 1 1" />
+            </geometry>
+        </visual>
+    </link>
+    <link name="chassis">
+        <inertial>
+            <mass value="0.0635784" />
+            <origin xyz="-0.01810921 2.990809e-06 0.009621987" rpy="0 0 0" />
+            <inertia ixx="5.62588e-05" ixy="1.034617e-08" ixz="-2.438002e-06" iyy="0.000109166" iyz="-1.082365e-09" izz="0.000154899" />
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0" />
+            <geometry>
+                <mesh filename="package://roborana/meshes/chassis.glb" scale="1 1 1" />
+            </geometry>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0" rpy="0 0 0" />
+            <geometry>
+                <mesh filename="package://roborana/meshes/body_collision.stl" scale="1 1 1" />
+            </geometry>
+        </collision>
+    </link>
+    <link name="fixture">
+        <inertial>
+            <mass value="0.1119515" />
+            <origin xyz="-0.0006050213 0.04984976 0.0007531755" rpy="0 0 0" />
+            <inertia ixx="0.0001752651" ixy="-1.058587e-06" ixz="-1.549899e-07" iyy="0.0001500119" iyz="3.052758e-06" izz="0.0002067169" />
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0" />
+            <geometry>
+                <mesh filename="package://roborana/meshes/fixture.glb" scale="1 1 1" />
+            </geometry>
+        </visual>
+    </link>
+    <link name="wheel_rear">
+        <inertial>
+            <mass value="0.008401891" />
+            <origin xyz="0 0 0" rpy="0 0 0" />
+            <inertia ixx="5.38203e-07" ixy="-4.942641e-30" ixz="2.194107e-29" iyy="5.27541e-07" iyz="-3.434129e-24" izz="5.27541e-07" />
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0" />
+            <geometry>
+                <mesh filename="package://roborana/meshes/wheel_rear.glb" scale="1 1 1" />
+            </geometry>
+        </visual>
+        <collision>
+            <origin xyz="0 0 -3.663719e-05" rpy="0 0 0" />
+            <geometry>
+                <sphere radius="0.01248" />
+            </geometry>
+        </collision>
+    </link>
+    <link name="motion_shield">
+        <inertial>
+            <mass value="0.025" />
+            <origin xyz="0.0018845 0.0009262 0.00246035" rpy="0 0 0" />
+            <inertia ixx="6.742672e-06" ixy="-9.742969e-07" ixz="-1.326752e-07" iyy="9.123009e-06" iyz="-4.340185e-08" izz="1.552329e-05" />
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0" />
+            <geometry>
+                <mesh filename="package://roborana/meshes/motion_shield.glb" scale="1 1 1" />
+            </geometry>
+        </visual>
+    </link>
+    <link name="part_rana">
+        <inertial>
+            <mass value="0.0669925" />
+            <origin xyz="-0.000598436 0.00428227 0.0228265" rpy="0 0 0" />
+            <inertia ixx="3.916863e-05" ixy="3.535513e-07" ixz="-1.224862e-06" iyy="3.369303e-05" iyz="7.824625e-06" izz="3.524069e-05" />
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0" />
+            <geometry>
+                <mesh filename="package://roborana/meshes/part_rana.glb" scale="1 1 1" />
+            </geometry>
+        </visual>
+    </link>
+    <link name="purobattery">
+        <inertial>
+            <mass value="0.106" />
+            <origin xyz="3.26334e-05 -7.0317e-07 -0.0225968" rpy="0 0 0" />
+            <inertia ixx="1.65984e-05" ixy="7.447089e-12" ixz="-5.425821e-08" iyy="6.272212e-05" iyz="9.194578e-10" izz="5.814418e-05" />
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0" />
+            <geometry>
+                <mesh filename="package://roborana/meshes/purobattery.glb" scale="1 1 1" />
+            </geometry>
+        </visual>
+    </link>
+    <link name="servo_right">
+        <inertial>
+            <mass value="0.0446348" />
+            <origin xyz="-0.0100063 0.000269265 0.00290158" rpy="0 0 0" />
+            <inertia ixx="1.12366e-05" ixy="-1.30804e-10" ixz="1.55155e-09" iyy="6.3613e-06" iyz="-2.05902e-07" izz="7.8065e-06" />
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0" />
+            <geometry>
+                <mesh filename="package://roborana/meshes/servo_right.glb" scale="1 1 1" />
+            </geometry>
+        </visual>
+    </link>
+    <link name="wheel_right">
+        <inertial>
+            <mass value="0.0131183" />
+            <origin xyz="-7.033585e-09 0.004273861 -1.481677e-08" rpy="0 0 0" />
+            <inertia ixx="4.256805e-06" ixy="1.780677e-11" ixz="-3.675185e-11" iyy="8.447405e-06" iyz="1.021899e-11" izz="4.256772e-06" />
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0" />
+            <geometry>
+                <mesh filename="package://roborana/meshes/wheel_right.glb" scale="1 1 1" />
+            </geometry>
+        </visual>
+        <collision>
+            <origin xyz="0 0.00425 0" rpy="1.570796 1.570796 0" />
+            <geometry>
+                <cylinder radius="0.0334" length="0.0055" />
+            </geometry>
+        </collision>
+    </link>
+    <link name="servo_left">
+        <inertial>
+            <mass value="0.0446348" />
+            <origin xyz="0.00999368 4.47441e-06 0.000510032" rpy="0 0 0" />
+            <inertia ixx="1.12366e-05" ixy="-1.30804e-10" ixz="1.55155e-09" iyy="6.3613e-06" iyz="-2.05902e-07" izz="7.8065e-06" />
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0" />
+            <geometry>
+                <mesh filename="package://roborana/meshes/servo_left.glb" scale="1 1 1" />
+            </geometry>
+        </visual>
+    </link>
+    <link name="wheel_left">
+        <inertial>
+            <mass value="0.0131183" />
+            <origin xyz="-2.101148e-09 0.004273861 1.670457e-08" rpy="0 0 0" />
+            <inertia ixx="4.256829e-06" ixy="3.476796e-15" ixz="-3.929998e-14" iyy="8.447405e-06" iyz="-1.057698e-12" izz="4.256748e-06" />
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0" />
+            <geometry>
+                <mesh filename="package://roborana/meshes/wheel_left.glb" scale="1 1 1" />
+            </geometry>
+        </visual>
+        <collision>
+            <origin xyz="0 0.00425 0" rpy="1.570796 1.570796 0" />
+            <geometry>
+                <cylinder radius="0.0334" length="0.0055" />
+            </geometry>
+        </collision>
+    </link>
+    <joint name="fixture_mount" type="fixed">
+        <origin xyz="0.03995018 0.0003002482 0.03390008" rpy="0 0 1.5708" />
+        <parent link="chassis" />
+        <child link="fixture" />
+    </joint>
+    <joint name="servo_right_mount" type="fixed">
+        <origin xyz="0.009860056 -0.026061 0.01000008" rpy="-3.141593 -1.570793 -1.570793" />
+        <parent link="chassis" />
+        <child link="servo_right" />
+    </joint>
+    <joint name="servo_left_mount" type="fixed">
+        <origin xyz="0.009594911 0.02845267 0.01000008" rpy="-3.141593 1.570793 -1.570787" />
+        <parent link="chassis" />
+        <child link="servo_left" />
+    </joint>
+    <joint name="wheel_rear_joint" type="continuous">
+        <origin xyz="-0.08179991 -5.121494e-07 -0.02089992" rpy="1.54066 0 -1.57079" />
+        <axis xyz="1 -0 -0" />
+        <parent link="chassis" />
+        <child link="wheel_rear" />
+    </joint>
+    <joint name="wheel_right_joint" type="continuous">
+        <origin xyz="-0.01 0.00985983 0.0222389" rpy="1.5708 0 -1.5708" />
+        <axis xyz="0 -1 0" />
+        <parent link="servo_right" />
+        <child link="wheel_right" />
+    </joint>
+    <joint name="wheel_left_joint" type="continuous">
+        <origin xyz="0.01 0.00959504 0.0198474" rpy="1.5708 0 -1.5708" />
+        <axis xyz="0 -1 0" />
+        <parent link="servo_left" />
+        <child link="wheel_left" />
+    </joint>
+    <joint name="uno_q_mount" type="fixed">
+        <origin xyz="-0.008889883 0.03175003 0" rpy="0 0 -1.5708" />
+        <parent link="fixture" />
+        <child link="uno_q" />
+    </joint>
+    <joint name="frog_mount" type="fixed">
+        <origin xyz="-0.0003 0.05075003 0.042" rpy="0 0 0" />
+        <parent link="fixture" />
+        <child link="part_rana" />
+    </joint>
+    <joint name="motion_shield_mount" type="fixed">
+        <origin xyz="0.0002499536 4.991641e-05 0.011" rpy="0 0 -3.14159" />
+        <parent link="uno_q" />
+        <child link="motion_shield" />
+    </joint>
+    <joint name="battery_mount" type="fixed">
+        <origin xyz="-0.03629 0.01116 0.0025" rpy="-1.5708 0 -1.5708" />
+        <parent link="uno_q" />
+        <child link="purobattery" />
+    </joint>
+</robot>
