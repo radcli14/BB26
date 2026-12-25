@@ -3,6 +3,7 @@
 Reading them from the URDF keeps the filter in step with the robot model in assets/roborana.
 Robot frame: origin at the middle of the drive axle, X forward, Y left, Z up. SI units.
 """
+import json
 import math
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -14,13 +15,13 @@ URDF = ASSETS / "urdf" / "roborana.urdf"
 MESHES = ASSETS / "meshes"
 G = 9.81
 
-# Parallax 900-00008 servo data sheet (6 V), scaled to the shield's 5 V supply
-SUPPLY = 5.0 / 6.0
-STALL_TORQUE = 0.265 * SUPPLY                       # N m at the wheel
-NO_LOAD_SPEED = 50 * 2 * math.pi / 60 * SUPPLY      # rad/s at a 100% command
-ROTOR_INERTIA = 1.5e-4                              # kg m^2, motor and gears seen at the wheel (estimate)
-BEARING_FRICTION = 0.005                            # N m (guess)
-TYRE_FRICTION = 0.7                                 # coefficient (guess)
+# Starting motor and friction values, and all the filter's tuning, shared with the browser's filter
+SETTINGS = json.loads((ASSETS.parent / "filter" / "settings.json").read_text())
+_m = SETTINGS["motor"]
+SUPPLY = _m["supply"] / 6.0                         # the servo data sheet is for 6 V
+STALL_TORQUE = _m["stall_torque"] * SUPPLY          # N m at the wheel
+NO_LOAD_SPEED = _m["no_load_rpm"] * 2 * math.pi / 60 * SUPPLY      # rad/s at a 100% command
+ROTOR_INERTIA, BEARING_FRICTION, TYRE_FRICTION = _m["rotor_inertia"], _m["bearing_friction"], _m["tyre_friction"]
 
 
 def _vec(el, key, default="0 0 0"):

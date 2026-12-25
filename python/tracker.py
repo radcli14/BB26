@@ -90,7 +90,11 @@ class Tracker(threading.Thread):
                     break
 
     def _do(self, what, value):
-        if what == "reset":
+        if what == "restart":
+            self.samples.clear()
+            self.filter.restart()
+            self.frame, self.epoch = None, self.epoch + 1
+        elif what == "reset":
             self.filter.reset_position()
             self._new_origin()
         elif what == "model" and value in self.offered:

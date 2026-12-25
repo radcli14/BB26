@@ -7,6 +7,8 @@ using both would count them twice.
 There are no wheel encoders. Speed comes from the motor model corrected by the IMU, and position is its
 integral, so position drifts with distance.
 
+assets/filter/kalman.js is the same filter for the browser. Change both together; tests/compare.py checks them.
+
 States, SI units, robot frame X forward, Y left, Z up:
     v w wr wl          speed, yaw rate, right and left wheel speeds (positive = forward)
     torque kr kl       log of stall torque and of the right and left no-load speeds / their data sheet values
@@ -30,22 +32,13 @@ I = {k: i for i, k in enumerate(NAMES)}
 NX, ND = len(NAMES), 9                  # the first 9 states are the ones the prediction models use
 START = np.array([rr.STALL_TORQUE, rr.NO_LOAD_SPEED, rr.NO_LOAD_SPEED, rr.BEARING_FRICTION, rr.TYRE_FRICTION])
 
-# ---- Tuning. Standard deviations.
-PRIOR = dict(v=1e-3, w=1e-3, wr=1e-2, wl=1e-2,
-             torque=.3, kr=.2, kl=.2, bearing=.6, tyre=.25,      # relative, on the starting values above
-             x=1e-4, y=1e-4, yaw=1e-4, roll=.03, pitch=.03, bax=.2, bay=.2, bgx=.02, bgy=.02, bgz=.02, north=1.)
-WALK = dict(v=.02, w=2., wr=.1, wl=.1,                            # per sqrt(second): how far the model can be off. Large w: heading follows the gyro
-            torque=.003, kr=.004, kl=.004, bearing=.003, tyre=.003,
-            x=1e-4, y=1e-4, yaw=1e-3, roll=2e-3, pitch=2e-3, bax=1e-3, bay=1e-3, bgx=2e-4, bgy=2e-4, bgz=2e-4, north=2e-3)
-SOFTEN = 2.                             # accelerometer readings further off than this many sigma count for less
-ACCEL_NOISE = (.5, .5, 1.)              # m/s^2, mostly vibration
-GYRO_NOISE = .03                        # rad/s
-MAG_NOISE_STILL, MAG_NOISE_MOVING = math.radians(10), math.radians(30)   # large: magnetic errors persist
-MAG_FIELD_TOLERANCE = .15               # ignore the compass if the field strength is this far off its usual value
-MAG_EVERY = .1                          # s
-COMMAND_DELAY = .025                    # s from command to motion. Worth measuring on the robot: errors here cost the most
-STILL_AFTER = .3                        # s without a command before the robot is taken as stopped
-STILL_GYRO = .06                        # rad/s: above this someone is moving it by hand
+# ---- Tuning: values and explanations are in assets/filter/settings.json, shared with the browser's filter
+_s = rr.SETTINGS
+PRIOR, WALK, SOFTEN = _s["prior"], _s["walk"], _s["soften"]
+ACCEL_NOISE, GYRO_NOISE = _s["accel_noise"], _s["gyro_noise"]
+MAG_NOISE_STILL, MAG_NOISE_MOVING = math.radians(_s["mag_noise_deg"]["still"]), math.radians(_s["mag_noise_deg"]["moving"])
+MAG_FIELD_TOLERANCE, MAG_EVERY = _s["mag_field_tolerance"], _s["mag_every"]
+COMMAND_DELAY, STILL_AFTER, STILL_GYRO = _s["command_delay"], _s["still_after"], _s["still_gyro"]
 
 wrap = lambda a: (a + math.pi) % (2 * math.pi) - math.pi
 

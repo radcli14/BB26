@@ -9,7 +9,7 @@ BB26 is a Parallax BOE-Bot chassis and servos brought back to life on an **Ardui
 - **Live IMU dashboard:** acceleration, linear acceleration (gravity removed) and angular velocity, streamed at 25 Hz
 - **3D orientation:** the full RoboRana robot, loaded from its URDF with realistic PBR materials, rotated by the sensor-fusion quaternion in a Z-up ENU frame. Its wheels turn with the drive commands
 - **Web drive controls:** forward, backward, spin left and spin right buttons, a speed slider, arrow keys / WASD, and Space to stop
-- **Speed and position:** a Kalman filter estimates them from the IMU and the drive commands. The dashboard shows the speed in mm/s, and the robot drives across the 3D grid leaving spheres that shrink away over 30 seconds
+- **Speed and position (optional, off by default):** a Kalman filter estimates them from the IMU and the drive commands, on the board or on your laptop. The dashboard shows the speed in mm/s, and the robot drives across the 3D grid leaving spheres that shrink away over 30 seconds
 - **Fail-safe stop:** the wheels stop if drive commands stop arriving for 500 ms, and a stopped wheel gets no servo pulses at all, so there is no creep from imperfect trim
 
 ## Hardware
@@ -38,7 +38,10 @@ BB26/
 │   ├── models.py         Prediction models: simple equations, or the URDF in MuJoCo
 │   ├── roborana.py       Mass and geometry read from the URDF, servo data sheet values
 │   └── requirements.txt  numpy, and MuJoCo (optional)
-├── tests/simulate.py     Tests the filter on simulated robots
+├── assets/filter/        The same filter in JavaScript, for the browser, and settings.json for both
+├── tests/
+│   ├── simulate.py       Tests the filter on simulated robots
+│   └── compare.py        Checks that the Python and JavaScript filters agree
 ├── sketch/sketch.ino     MCU: BNO055 readout, servo drive, command timeout
 └── assets/
     ├── index.html        Dashboard, three.js viewer, drive controls
@@ -67,10 +70,18 @@ The robot is RoboRana: a BOE-Bot chassis and servos carrying the UNO Q, motion s
 
 ## Kalman filter
 
-An unscented Kalman filter runs on the Linux side at 50 Hz, averaging pairs of 100 Hz samples. It uses the raw accelerometer, gyro and magnetometer readings (not the BNO055's fused outputs, which come from the same readings) and the drive command in force.
+Choose where it runs with the *Filter* switch on the dashboard. It is off each time the app starts.
+
+| Filter | What runs where |
+|---|---|
+| **Off** | No filter. The sketch sends 25 readings a second, for the dashboard only |
+| **Board** | The filter runs on the UNO Q's Linux side (`python/`) |
+| **Laptop** | The board only passes on its 100 Hz readings, and the filter runs in the web page (`assets/filter/`). Every open page runs its own |
+
+It is an unscented Kalman filter running at 50 Hz, averaging pairs of 100 Hz samples. It uses the raw accelerometer, gyro and magnetometer readings (not the BNO055's fused outputs, which come from the same readings) and the drive command in force.
 
 - **States:** speed, turn rate, wheel speeds, position, heading, roll and pitch, accelerometer and gyro bias, magnetic heading reference, and five learned values: stall torque, the no-load speed of each servo, bearing friction and tyre friction. The torque and speeds start at the servo data sheet values, scaled to 5 V. The frictions start at guesses.
-- **Prediction model:** choose it in the dashboard. *Equations* is a short hand-written model using the URDF's mass and geometry. *MuJoCo* simulates the URDF itself and needs about 3 times the computing time or more. It loads the first time you choose it, and is only offered if it is installed.
+- **Prediction model:** choose it in the dashboard. *Equations* is a short hand-written model using the URDF's mass and geometry. *MuJoCo* simulates the URDF itself and needs about 3 times the computing time or more. It loads the first time you choose it, and is only offered on the board if it is installed. On the laptop it is a 6 MB download from jsDelivr, so that device needs internet.
 - **Reset position:** makes the current place and heading the new zero, and keeps what has been learned.
 
 **Limits.** The robot has no wheel sensors, so nothing measures speed or position directly and the position drifts as it drives. On 20 simulated robots with different motors and friction, after about 1.1 m of driving:
@@ -81,6 +92,8 @@ An unscented Kalman filter runs on the Linux side at 50 Hz, averaging pairs of 1
 | MuJoCo | 7 mm/s | 63 mm | 0.9° |
 
 The filter has not been tuned on the real robot, which will do worse. The learned torque and friction values help the filter fit, but were often 50% or more off in simulation, so don't read them as measurements. They are printed in the App Lab console every 10 seconds.
+
+The filter exists twice, in Python and JavaScript, with shared tuning in `assets/filter/settings.json`. After changing either one, run `python tests/compare.py`, which checks that both give the same answers.
 
 Run the simulation on a computer with `pip install numpy mujoco-core`, then `python tests/simulate.py`.
 
@@ -118,9 +131,9 @@ The 3D viewer loads three.js and urdf-loader from a CDN, so the device viewing t
 | `sketch.ino` | `RAMP_STEP` | Soft start, % per 10 ms (default 5, so 0.2 s to full speed). Smaller means lower current peaks |
 | `sketch.ino` | `FUSED_EVERY` | Dashboard data rate: 100 Hz divided by this |
 | `sketch.ino` | `DRIVE_TIMEOUT_MS` | Fail-safe stop delay (default 500 ms) |
-| `kalman.py` | `COMMAND_DELAY` | Seconds from a command to motion (default 25 ms). The most important one to measure on the robot |
-| `kalman.py` | `WALK`, `ACCEL_NOISE` | How much the filter trusts the model and the accelerometer |
-| `roborana.py` | `SUPPLY`, `STALL_TORQUE`, `NO_LOAD_SPEED` | Starting motor values |
+| `assets/filter/settings.json` | `command_delay` | Seconds from a command to motion (default 25 ms). The most important one to measure on the robot |
+| `assets/filter/settings.json` | `walk`, `accel_noise` | How much the filter trusts the model and the accelerometer |
+| `assets/filter/settings.json` | `motor` | Starting motor values |
 | `index.html` | `TRAIL_EVERY`, `TRAIL_LIFE`, `TRAIL_RADIUS` | Spacing, lifetime and size of the trail spheres |
 | `index.html` | `MOVES` | Wheel directions for each button |
 | `index.html` | `MODEL_OFFSET_DEG` | How the shield is turned relative to the robot (default 90° about Z) |

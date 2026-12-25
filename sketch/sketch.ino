@@ -1,7 +1,7 @@
 /****************************************************************************
 * sketch.ino
-* Streams BNO055 readings to the Linux side over Bridge: raw at 100 Hz for the
-* Kalman filter, fused at 25 Hz for the dashboard. Drives the two servos.
+* Streams BNO055 readings to the Linux side over Bridge: fused and raw at 25 Hz
+* for the dashboard, or raw at 100 Hz while the Kalman filter is on. Drives the two servos.
 ****************************************************************************/
 
 #include <Arduino_RouterBridge.h>
@@ -14,6 +14,7 @@ unsigned long lastStreamTime = 0;
 const unsigned long RAW_PERIOD_MS = 10;   // 100 Hz, the BNO055's fastest rate in NDOF mode
 const int FUSED_EVERY = 4;                // every fourth pass, so 25 Hz: less Wi-Fi traffic
 int pass = 0;
+volatile bool everyReading = false;       // set by the Linux side when the Kalman filter is on
 
 // --- Drive servos (continuous rotation, BOE-Bot style)
 // Wired so that D5 drives the bot's LEFT wheel and D6 its RIGHT wheel (left/right seen from behind).
@@ -73,6 +74,8 @@ int ramp(int applied, int target)
   return target > 0 ? next : -next;
 }
 
+void onEveryReading(bool on) { everyReading = on; }
+
 void onDrive(int left, int right)
 {
   cmdLeft = left;
@@ -98,6 +101,7 @@ void setup()
 
   Bridge.begin();
   Bridge.provide("drive", onDrive);
+  Bridge.provide("every_reading", onEveryReading);
 }
 
 void loop()
@@ -122,6 +126,10 @@ void loop()
     // Keep to a fixed 10 ms grid, unless we have fallen behind
     lastStreamTime = (now - lastStreamTime < 2 * RAW_PERIOD_MS) ? lastStreamTime + RAW_PERIOD_MS : now;
 
+    bool fused = ++pass >= FUSED_EVERY;
+    if (fused) pass = 0;
+    if (!fused && !everyReading) return;
+
     mySensor.updateAccel();         // needed in MANUAL mode for readAccelerometer()
     mySensor.updateGyro();          // needed in MANUAL mode for readGyro()
     mySensor.updateMag();           // needed in MANUAL mode for readMagnetometer()
@@ -135,8 +143,7 @@ void loop()
       whole(mySensor.readMagnetometer(X_AXIS), 16), whole(mySensor.readMagnetometer(Y_AXIS), 16), whole(mySensor.readMagnetometer(Z_AXIS), 16)
     );
 
-    if (++pass < FUSED_EVERY) return;
-    pass = 0;
+    if (!fused) return;
 
     mySensor.updateEuler();
     mySensor.updateQuat();          // needed in MANUAL mode for readQuat*()

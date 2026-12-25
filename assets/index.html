@@ -52,18 +52,22 @@
   #drive label { grid-area:speed; font-size:.75rem; color:var(--muted); display:flex; align-items:center; gap:6px; }
   #drive input { flex:1; min-width:0; width:0; }
 
-  /* CAD / scan switch for the boards */
-  #board { position:absolute; left:16px; bottom:16px; margin:0; padding:0; border:1px solid #ffffff22; border-radius:10px;
-           display:flex; overflow:hidden; background:#181b22d9; font-size:.8rem; }
-  #board legend { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-  #board label { padding:0 12px; min-height:44px; display:flex; align-items:center; cursor:pointer; color:var(--muted); }
-  #board input { position:absolute; opacity:0; pointer-events:none; }
-  #board label:has(:checked) { background:#4c9cff; color:#0f1115; }
-  #board label:has(:focus-visible) { outline:2px solid #fff; outline-offset:-3px; }
-  @media (max-width:600px) { #board { bottom:auto; top:88px; } }
+  /* Segmented switches: board model, and where the Kalman filter runs */
+  .switch { margin:0; padding:0; border:1px solid #ffffff22; border-radius:10px; display:flex; overflow:hidden; background:#181b22d9; font-size:.8rem; }
+  .switch legend { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .switch label { padding:0 12px; min-height:44px; display:flex; align-items:center; cursor:pointer; color:var(--muted); }
+  .switch input { position:absolute; opacity:0; pointer-events:none; }
+  .switch label:has(:checked) { background:#4c9cff; color:#0f1115; }
+  .switch label:has(:focus-visible) { outline:2px solid #fff; outline-offset:-3px; }
+  .switch .name { padding-right:4px; cursor:default; }
+  #board { position:absolute; left:16px; bottom:16px; }
+  @media (max-width:600px) { #board { flex-direction:column; } .switch label { padding:0 10px; } .switch .name { padding-right:0; } }
 
   /* Speed and position from the Kalman filter */
-  #track { position:absolute; top:12px; right:16px; text-align:right; font-variant-numeric:tabular-nums; }
+  #track { position:absolute; top:12px; right:16px; text-align:right; font-variant-numeric:tabular-nums; display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+  #track[data-mode=off] #estimate { display:none; }
+  #note { font-size:.75rem; color:var(--muted); max-width:220px; }
+  #note:empty { display:none; }
   #track .speed { font-size:2rem; line-height:1.1; font-weight:600; }
   #track .speed small { font-size:.9rem; font-weight:400; color:var(--muted); }
   #track .pos { font-size:.8rem; color:#e6e8eecc; margin:2px 0 8px; }
@@ -71,9 +75,8 @@
                   color:var(--text); font:inherit; font-size:.8rem; cursor:pointer; }
   #track button:hover { background:#232834e6; }
   #track .row { display:flex; gap:6px; justify-content:flex-end; }
-  #track label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-  @media (max-width:600px) { #track .row { flex-direction:column; align-items:flex-end; } #track select { width:106px; padding:0 8px; }
-                             #track button { width:106px; padding:0 4px; } #board label { padding:0 8px; } }
+  #track .row label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  @media (max-width:600px) { #track button, #track select { width:106px; padding:0 6px; } #track .speed { font-size:1.6rem; } #track .pos { margin-bottom:4px; } }
 
   /* De-emphasized footnote */
   footer { flex:none; padding:4px 16px 6px; font-size:.7rem; color:var(--muted); display:flex; gap:14px;
@@ -117,19 +120,29 @@
     <div><b>Roll</b><span id="r">–</span>°</div>
     <div><b>Pitch</b><span id="p">–</span>°</div>
   </div>
-  <div id="track">
-    <div class="speed"><span id="spd">–</span> <small>mm/s</small></div>
-    <div class="pos">x <span id="px">–</span> · y <span id="py">–</span> mm</div>
-    <div class="row">
-      <button id="resetPos" title="Make this place and heading the new zero">Reset position</button>
-      <label for="model">Prediction model</label>
-      <select id="model" title="How the filter predicts the robot's motion">
-        <option value="equations">Equations</option>
-        <option value="mujoco" disabled>MuJoCo</option>
-      </select>
+  <div id="track" data-mode="off">
+    <fieldset id="filter" class="switch">
+      <legend>Kalman filter for speed and position</legend>
+      <span class="name" aria-hidden="true" style="display:flex;align-items:center;padding-left:10px;color:var(--muted)">Filter</span>
+      <label title="No speed or position"><input type="radio" name="filter" value="off" checked>Off</label>
+      <label title="Runs on the robot's UNO Q"><input type="radio" name="filter" value="board">Board</label>
+      <label title="Runs in this web page, on the device showing it. The robot only sends its readings."><input type="radio" name="filter" value="browser">Laptop</label>
+    </fieldset>
+    <div id="note" role="status"></div>
+    <div id="estimate">
+      <div class="speed"><span id="spd">–</span> <small>mm/s</small></div>
+      <div class="pos">x <span id="px">–</span> · y <span id="py">–</span> mm</div>
+      <div class="row">
+        <button id="resetPos" title="Make this place and heading the new zero">Reset position</button>
+        <label for="model">Prediction model</label>
+        <select id="model" title="How the filter predicts the robot's motion">
+          <option value="equations">Equations</option>
+          <option value="mujoco">MuJoCo</option>
+        </select>
+      </div>
     </div>
   </div>
-  <fieldset id="board">
+  <fieldset id="board" class="switch">
     <legend>Board model</legend>
     <label><input type="radio" name="board" value="cad" checked>CAD board</label>
     <label><input type="radio" name="board" value="scan"><span id="scanLbl">Scanned board</span></label>
@@ -147,7 +160,7 @@
 <footer>
   <span>Calibration (0–3): sys <span id="cs">–</span> · gyro <span id="cg">–</span> · accel <span id="ca">–</span> · mag <span id="cm">–</span></span>
   <span id="rate">– Hz</span>
-  <span>Filter <span id="fms">–</span> ms</span>
+  <span>Filter <span id="fms">off</span></span>
   <span>Plots: last 5 s · <span class="x">X</span> <span class="y">Y</span> <span class="z">Z</span></span>
 </footer>
 
@@ -168,21 +181,75 @@
     push(hist.acc, d.accel);
     push(hist.lin, d.linear);
     if (d.gyro) push(hist.gyr, d.gyro);
+    setMode(d.filter || "off");
+    if (mode === "browser" && local && d.raw && d.raw.length) showTrack(local.add(d.raw, d.quat));
   });
 
-  // Kalman filter: position (m) and heading (rad) since the last reset, speed (m/s)
-  socket.on("track", d => {
-    window.track = d;                      // window.track is read by the three.js module below
+  // ---------- Kalman filter: off, on the board, or in this page (assets/filter) ----------
+  // The board keeps the choice and repeats it in every "imu" message, so all open pages agree.
+  window.pose = null;                      // latest estimate, or null when off; read by the three.js module below
+  let mode = "off", asked = null, local = null, localLoading = null;
+  const note = (text) => { $("note").textContent = text; };
+
+  function setMode(m) {
+    if (asked && m !== asked.mode && performance.now() - asked.at < 2000) return;   // the board hasn't heard yet
+    asked = null;
+    document.querySelector(`#filter [value=${m}]`).checked = true;
+    if (m === mode) return;
+    mode = m;
+    window.pose = null;                   // the 3D view goes back to the start and clears the trail
+    $("track").dataset.mode = m;
+    ["spd", "px", "py"].forEach(id => { $(id).textContent = "–"; });
+    $("fms").textContent = m === "off" ? "off" : "starting";
+    $("model").value = "equations";
+    note(m === "off" ? "" : "Starting…");
+    if (m === "browser") startLocal();
+  }
+  async function startLocal() {
+    try {
+      localLoading ??= import("./filter/tracker.js").then(f => f.Tracker.create());
+      const t = await localLoading;
+      if (mode !== "browser") return;
+      await t.setModel("equations");
+      t.restart();
+      local = t;
+    } catch (e) { console.error(e); localLoading = null; note("The filter could not start in this browser"); }
+  }
+  document.querySelectorAll("#filter input").forEach(i => i.addEventListener("change", e => {
+    asked = { mode: e.target.value, at: performance.now() };
+    socket.emit("filter", { mode: e.target.value });
+    e.target.blur();
+  }));
+
+  // position (m) and heading (rad) since the last reset, speed (m/s)
+  function showTrack(d) {
+    if (!window.pose) note("");
+    window.pose = { ...d, epoch: `${mode} ${d.epoch}` };
     const mm = v => (Math.round(v * 1000) || 0).toString().replace("-", "−");
     $("spd").textContent = mm(d.speed); $("px").textContent = mm(d.x); $("py").textContent = mm(d.y);
-    $("fms").textContent = d.ms.toFixed(1);
+    $("fms").textContent = `${d.ms.toFixed(1)} ms on the ${mode === "board" ? "board" : "laptop"}`;
     const opt = $("model").querySelector("[value=mujoco]");
     opt.disabled = !d.models.includes("mujoco");
     opt.textContent = opt.disabled ? "MuJoCo (not installed)" : "MuJoCo";
-    if (document.activeElement !== $("model")) $("model").value = d.model;
+    if (document.activeElement !== $("model") && !$("model").disabled) $("model").value = d.model;
+  }
+  socket.on("track", d => { if (mode === "board") showTrack(d); });
+
+  $("resetPos").addEventListener("click", e => {
+    if (mode === "browser") local?.resetPosition(); else socket.emit("filter", { reset: true });
+    e.target.blur();
   });
-  $("resetPos").addEventListener("click", e => { socket.emit("track", { reset: true }); e.target.blur(); });
-  $("model").addEventListener("change", e => { socket.emit("track", { model: e.target.value }); e.target.blur(); });
+  $("model").addEventListener("change", async e => {
+    const pick = e.target;
+    pick.blur();
+    if (mode !== "browser") { socket.emit("filter", { model: pick.value }); return; }
+    if (!local) return;
+    pick.disabled = true;
+    if (pick.value === "mujoco") note("Loading MuJoCo…");      // 6 MB the first time
+    try { await local.setModel(pick.value); note(""); }
+    catch (err) { console.error(err); note("MuJoCo could not load. It needs internet on this device."); }
+    pick.disabled = false;
+  });
 
   function push(buf, v) {
     for (let i = 0; i < 3; i++) { buf[i].push(v[i]); if (buf[i].length > N) buf[i].shift(); }
@@ -353,7 +420,11 @@
     scene.add(s); trail.push(s);
   }
   function follow(dt) {
-    const t = window.track;
+    const t = window.pose;
+    if (!t && epoch !== null) {                                     // filter switched off
+      epoch = null; at.set(0, 0, 0);
+      trail.splice(0).forEach((s) => scene.remove(s));
+    }
     if (t && axle) {
       if (t.epoch !== epoch) {                                      // reset: back to the start, no trail
         epoch = t.epoch; at.set(0, 0, 0);
@@ -479,7 +550,7 @@
       target.set(x, y, z, w).normalize();          // three.js order is (x, y, z, w); normalize removes the 2^14 scale
       if (CONJUGATE) target.invert();
       target.premultiply(worldYaw);                 // q_display = q_world_offset * q_sensor
-      const t = window.track;
+      const t = window.pose;
       if (t) {                                      // tilt from the chip, heading from the filter, so the robot points where it drives
         const f = new THREE.Vector3(0, 1, 0).applyQuaternion(target);     // the shield's Y points forward
         target.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), t.frame + WORLD_YAW + t.yaw - Math.atan2(f.y, f.x)));
