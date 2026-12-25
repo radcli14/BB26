@@ -9,6 +9,7 @@ BB26 is a Parallax BOE-Bot chassis and servos brought back to life on an **Ardui
 - **Live IMU dashboard:** acceleration, linear acceleration (gravity removed) and angular velocity, streamed at 50 Hz
 - **3D orientation:** the full RoboRana robot, loaded from its URDF with realistic PBR materials, rotated by the sensor-fusion quaternion in a Z-up ENU frame. Its wheels turn with the drive commands
 - **Web drive controls:** forward, backward, spin left and spin right buttons, a speed slider, arrow keys / WASD, and Space to stop
+- **Speed and position:** a Kalman filter estimates them from the IMU and the drive commands. The dashboard shows the speed in mm/s, and the robot drives across the 3D grid leaving spheres that shrink away over 3 seconds
 - **Fail-safe stop:** the wheels stop if drive commands stop arriving for 500 ms, and a stopped wheel gets no servo pulses at all, so there is no creep from imperfect trim
 
 ## Hardware
@@ -29,7 +30,14 @@ This repository *is* the App Lab app folder:
 ```
 BB26/
 ├── app.yaml              App Lab manifest (WebUI brick)
-├── python/main.py        Bridge ⇄ WebUI relay: IMU data out, drive commands in
+├── python/
+│   ├── main.py           Bridge ⇄ WebUI relay: IMU data out, drive commands in
+│   ├── tracker.py        Runs the Kalman filter on its own thread
+│   ├── kalman.py         The filter: states, noise settings, measurement updates
+│   ├── models.py         Prediction models: simple equations, or the URDF in MuJoCo
+│   ├── roborana.py       Mass and geometry read from the URDF, servo data sheet values
+│   └── requirements.txt  numpy, and MuJoCo (optional)
+├── tests/simulate.py     Tests the filter on simulated robots
 ├── sketch/sketch.ino     MCU: BNO055 readout, servo drive, command timeout
 └── assets/
     ├── index.html        Dashboard, three.js viewer, drive controls
@@ -55,6 +63,25 @@ The robot is RoboRana: a BOE-Bot chassis and servos carrying the UNO Q, motion s
 - **Mesh paths:** `package://roborana/` maps to `assets/roborana/`. The visuals are GLB, which some tools (MuJoCo, for example) don't read.
 - **Board scan:** the **CAD board / Scanned board** switch in the dashboard swaps the CAD UNO Q and shield for `ArduinoMotion.glb`, a photogrammetry scan of the real pair. It loads (8 MB) the first time you choose it. The URDF itself uses the CAD boards.
 - **AR:** open `RoboRana.usdz` on an iPhone or iPad to place the robot at true size.
+
+## Kalman filter
+
+An unscented Kalman filter runs on the Linux side at 100 Hz. It uses the raw accelerometer, gyro and magnetometer readings (not the BNO055's fused outputs, which come from the same readings) and the drive command in force.
+
+- **States:** speed, turn rate, wheel speeds, position, heading, roll and pitch, accelerometer and gyro bias, magnetic heading reference, and five learned values: stall torque, the no-load speed of each servo, bearing friction and tyre friction. The torque and speeds start at the servo data sheet values, scaled to 5 V. The frictions start at guesses.
+- **Prediction model:** choose it in the dashboard. *Equations* is a short hand-written model using the URDF's mass and geometry. *MuJoCo* simulates the URDF itself and needs about 3 times the computing time or more. If MuJoCo can't be loaded, only *Equations* is offered.
+- **Reset position:** makes the current place and heading the new zero, and keeps what has been learned.
+
+**Limits.** The robot has no wheel sensors, so nothing measures speed or position directly and the position drifts as it drives. On 20 simulated robots with different motors and friction, after about 1.1 m of driving:
+
+| Model | Speed error | Final position error | Heading error |
+|---|---|---|---|
+| Equations | 7 mm/s | 41 mm | 1.6° |
+| MuJoCo | 11 mm/s | 83 mm | 0.7° |
+
+The filter has not been tuned on the real robot, which will do worse. The learned torque and friction values help the filter fit, but were often 50% or more off in simulation, so don't read them as measurements. They are printed in the App Lab console every 10 seconds.
+
+Run the simulation on a computer with `pip install numpy mujoco-core`, then `python tests/simulate.py`.
 
 ## Install on the UNO Q
 
@@ -88,6 +115,10 @@ The 3D viewer loads three.js and urdf-loader from a CDN, so the device viewing t
 | `sketch.ino` | `LEFT_STOP_US`, `RIGHT_STOP_US` | Balance low-speed forward vs. backward |
 | `sketch.ino` | `SPEED_RANGE_US` | Pulse offset at full speed (default ±200 µs) |
 | `sketch.ino` | `DRIVE_TIMEOUT_MS` | Fail-safe stop delay (default 500 ms) |
+| `kalman.py` | `COMMAND_DELAY` | Seconds from a command to motion (default 25 ms). The most important one to measure on the robot |
+| `kalman.py` | `WALK`, `ACCEL_NOISE` | How much the filter trusts the model and the accelerometer |
+| `roborana.py` | `SUPPLY`, `STALL_TORQUE`, `NO_LOAD_SPEED` | Starting motor values |
+| `index.html` | `TRAIL_EVERY`, `TRAIL_LIFE`, `TRAIL_RADIUS` | Spacing, lifetime and size of the trail spheres |
 | `index.html` | `MOVES` | Wheel directions for each button |
 | `index.html` | `MODEL_OFFSET_DEG` | How the shield is turned relative to the robot (default 90° about Z) |
 | `index.html` | `CONJUGATE`, `WORLD_YAW_DEG` | Quaternion convention and the viewer's reference heading |

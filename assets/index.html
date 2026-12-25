@@ -62,6 +62,19 @@
   #board label:has(:focus-visible) { outline:2px solid #fff; outline-offset:-3px; }
   @media (max-width:600px) { #board { bottom:auto; top:88px; } }
 
+  /* Speed and position from the Kalman filter */
+  #track { position:absolute; top:12px; right:16px; text-align:right; font-variant-numeric:tabular-nums; }
+  #track .speed { font-size:2rem; line-height:1.1; font-weight:600; }
+  #track .speed small { font-size:.9rem; font-weight:400; color:var(--muted); }
+  #track .pos { font-size:.8rem; color:#e6e8eecc; margin:2px 0 8px; }
+  #track button, #track select { min-height:44px; padding:0 12px; border:1px solid #ffffff22; border-radius:10px; background:#181b22d9;
+                  color:var(--text); font:inherit; font-size:.8rem; cursor:pointer; }
+  #track button:hover { background:#232834e6; }
+  #track .row { display:flex; gap:6px; justify-content:flex-end; }
+  #track label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  @media (max-width:600px) { #track .row { flex-direction:column; align-items:flex-end; } #track select { width:106px; padding:0 8px; }
+                             #track button { width:106px; padding:0 4px; } #board label { padding:0 8px; } }
+
   /* De-emphasized footnote */
   footer { flex:none; padding:4px 16px 6px; font-size:.7rem; color:var(--muted); display:flex; gap:14px;
            font-variant-numeric: tabular-nums; }
@@ -104,6 +117,18 @@
     <div><b>Roll</b><span id="r">–</span>°</div>
     <div><b>Pitch</b><span id="p">–</span>°</div>
   </div>
+  <div id="track">
+    <div class="speed"><span id="spd">–</span> <small>mm/s</small></div>
+    <div class="pos">x <span id="px">–</span> · y <span id="py">–</span> mm</div>
+    <div class="row">
+      <button id="resetPos" title="Make this place and heading the new zero">Reset position</button>
+      <label for="model">Prediction model</label>
+      <select id="model" title="How the filter predicts the robot's motion">
+        <option value="equations">Equations</option>
+        <option value="mujoco" disabled>MuJoCo</option>
+      </select>
+    </div>
+  </div>
   <fieldset id="board">
     <legend>Board model</legend>
     <label><input type="radio" name="board" value="cad" checked>CAD board</label>
@@ -122,6 +147,7 @@
 <footer>
   <span>Calibration (0–3): sys <span id="cs">–</span> · gyro <span id="cg">–</span> · accel <span id="ca">–</span> · mag <span id="cm">–</span></span>
   <span id="rate">– Hz</span>
+  <span>Filter <span id="fms">–</span> ms</span>
   <span>Plots: last 5 s · <span class="x">X</span> <span class="y">Y</span> <span class="z">Z</span></span>
 </footer>
 
@@ -143,6 +169,20 @@
     push(hist.lin, d.linear);
     if (d.gyro) push(hist.gyr, d.gyro);
   });
+
+  // Kalman filter: position (m) and heading (rad) since the last reset, speed (m/s)
+  socket.on("track", d => {
+    window.track = d;                      // window.track is read by the three.js module below
+    const mm = v => (Math.round(v * 1000) || 0).toString().replace("-", "−");
+    $("spd").textContent = mm(d.speed); $("px").textContent = mm(d.x); $("py").textContent = mm(d.y);
+    $("fms").textContent = d.ms.toFixed(1);
+    const opt = $("model").querySelector("[value=mujoco]");
+    opt.disabled = !d.models.includes("mujoco");
+    opt.textContent = opt.disabled ? "MuJoCo (not installed)" : "MuJoCo";
+    if (document.activeElement !== $("model")) $("model").value = d.model;
+  });
+  $("resetPos").addEventListener("click", e => { socket.emit("track", { reset: true }); e.target.blur(); });
+  $("model").addEventListener("change", e => { socket.emit("track", { model: e.target.value }); e.target.blur(); });
 
   function push(buf, v) {
     for (let i = 0; i < 3; i++) { buf[i].push(v[i]); if (buf[i].length > N) buf[i].shift(); }
@@ -228,7 +268,7 @@
     b.addEventListener("contextmenu", e => e.preventDefault());   // long-press menu on touch screens
   });
   window.addEventListener("keydown", e => {
-    if (KEYS[e.code] && e.target.tagName !== "INPUT") { e.preventDefault(); if (!e.repeat) startDrive(KEYS[e.code]); }
+    if (KEYS[e.code] && !["INPUT", "SELECT"].includes(e.target.tagName)) { e.preventDefault(); if (!e.repeat) startDrive(KEYS[e.code]); }
   });
   window.addEventListener("keyup", e => { if (KEYS[e.code] === activeCmd) stopDrive(); });
   window.addEventListener("blur", stopDrive);
@@ -265,7 +305,7 @@
   // CONJUGATE: set true if every rotation comes out reversed (sensor gives world->body instead of body->world).
   // WORLD_YAW_DEG: rotates the sensor's reference frame about Z, e.g. if "zero" points north instead of east.
   const CONJUGATE = false;
-  const WORLD_YAW_DEG = 0;
+  const WORLD_YAW_DEG = 0, WORLD_YAW = THREE.MathUtils.degToRad(WORLD_YAW_DEG);
 
   const el = document.getElementById("viewer");
   const msg = document.getElementById("viewerMsg");
@@ -287,7 +327,7 @@
   sun.position.set(2, -3, 4);
   scene.add(sun);
 
-  const grid = new THREE.GridHelper(4, 16, 0x335, 0x223);
+  const grid = new THREE.GridHelper(12, 48, 0x223, 0x223);
   grid.rotation.x = Math.PI / 2;          // GridHelper is built in XZ; lay it in the XY ground plane
   grid.position.z = -0.8;
   scene.add(grid);
@@ -296,6 +336,51 @@
   // imuFrame gets the sensor rotation; the model sits inside it with a fixed mounting offset
   const imuFrame = new THREE.Group();
   scene.add(imuFrame);
+
+  // ---- Position from the Kalman filter. The robot drives across the grid; camera and grid follow it.
+  // A sphere is dropped at the robot's origin (middle of the drive axle) every TRAIL_EVERY seconds and
+  // shrinks to nothing over TRAIL_LIFE seconds.
+  const TRAIL_EVERY = 0.2, TRAIL_LIFE = 3, TRAIL_RADIUS = 0.006;    // s, s, m
+  const CELL = 0.05;                                                // m, one grid square
+  let k = 1, axle = null, epoch = null, sinceDrop = 0;              // k: scene units per meter
+  const at = new THREE.Vector3(), eye = camera.position.clone(), trail = [];
+  const dot = new THREE.SphereGeometry(1, 20, 14), dotMat = new THREE.MeshStandardMaterial({ color: 0xffb020, roughness: 0.35, emissive: 0x7a4a00 });
+  function drop() {
+    const s = new THREE.Mesh(dot, dotMat);
+    axle.getWorldPosition(s.position);
+    s.userData.age = 0;
+    s.scale.setScalar(TRAIL_RADIUS * k);
+    scene.add(s); trail.push(s);
+  }
+  function follow(dt) {
+    const t = window.track;
+    if (t && axle) {
+      if (t.epoch !== epoch) {                                      // reset: back to the start, no trail
+        epoch = t.epoch; at.set(0, 0, 0);
+        trail.splice(0).forEach((s) => scene.remove(s));
+      }
+      const c = Math.cos(t.frame + WORLD_YAW), s = Math.sin(t.frame + WORLD_YAW);
+      const goal = new THREE.Vector3((c * t.x - s * t.y) * k, (s * t.x + c * t.y) * k, 0);
+      at.lerp(goal, 1 - Math.exp(-dt / 0.05));                      // smooth out the 25 Hz updates
+    }
+    // Turn about the drive axle, not the middle of the robot
+    imuFrame.position.copy(at);
+    if (axle) {
+      imuFrame.updateMatrixWorld(true);
+      const p = axle.getWorldPosition(new THREE.Vector3());
+      imuFrame.position.x += at.x - p.x; imuFrame.position.y += at.y - p.y;
+    }
+    imuFrame.updateMatrixWorld(true);
+    camera.position.copy(eye).add(at);
+    const step = CELL * k;
+    grid.position.x = Math.round(at.x / step) * step; grid.position.y = Math.round(at.y / step) * step;
+    for (let i = trail.length - 1; i >= 0; i--) {
+      const b = trail[i], left = 1 - (b.userData.age += dt) / TRAIL_LIFE;
+      if (left <= 0) { scene.remove(b); trail.splice(i, 1); } else b.scale.setScalar(TRAIL_RADIUS * k * left);
+    }
+    sinceDrop += dt;
+    if (axle && t && sinceDrop >= TRAIL_EVERY) { sinceDrop = 0; drop(); }
+  }
 
   // ---- RoboRana from its URDF (assets/roborana): one GLB per link.
   // Every mesh goes through one LoadingManager, so onLoad fires once the whole robot is in.
@@ -344,7 +429,7 @@
     const box = new THREE.Box3().setFromObject(robot);
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
-    const k = 1.5 / Math.max(size.x, size.y, size.z);
+    k = 1.5 / Math.max(size.x, size.y, size.z);
     robot.position.sub(center);
     const holder = new THREE.Group();
     holder.add(robot);
@@ -355,6 +440,8 @@
       THREE.MathUtils.degToRad(MODEL_OFFSET_DEG.z)
     );
     imuFrame.add(holder);
+    axle = robot;                                   // the URDF's origin is the middle of the drive axle
+    grid.scale.setScalar(CELL * k / 0.25);          // GridHelper squares are 0.25 units: make them CELL meters
     grid.position.z = (box.min.z - center.z) * k;   // grid under the wheels when the robot is level
     msg.remove();
   };
@@ -391,8 +478,14 @@
       target.set(x, y, z, w).normalize();          // three.js order is (x, y, z, w); normalize removes the 2^14 scale
       if (CONJUGATE) target.invert();
       target.premultiply(worldYaw);                 // q_display = q_world_offset * q_sensor
+      const t = window.track;
+      if (t) {                                      // tilt from the chip, heading from the filter, so the robot points where it drives
+        const f = new THREE.Vector3(0, 1, 0).applyQuaternion(target);     // the shield's Y points forward
+        target.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), t.frame + WORLD_YAW + t.yaw - Math.atan2(f.y, f.x)));
+      }
       imuFrame.quaternion.slerp(target, 0.5);       // light smoothing; set to 1 for raw
     }
+    follow(dt);
     renderer.render(scene, camera);
   });
 </script>

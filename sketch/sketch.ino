@@ -1,6 +1,7 @@
 /****************************************************************************
 * sketch.ino
-* Streams BNO055 accel + Euler + calibration to the Linux side over Bridge
+* Streams BNO055 readings to the Linux side over Bridge: raw at 100 Hz for the
+* Kalman filter, fused at 50 Hz for the dashboard. Drives the two servos.
 ****************************************************************************/
 
 #include <Arduino_RouterBridge.h>
@@ -10,7 +11,8 @@
 
 NineAxesMotion mySensor;
 unsigned long lastStreamTime = 0;
-const int streamPeriod = 20;   // 50 Hz
+const unsigned long RAW_PERIOD_MS = 10;   // 100 Hz, the BNO055's fastest rate in NDOF mode
+bool sendFused = false;                   // every second pass, so 50 Hz
 
 // --- Drive servos (continuous rotation, BOE-Bot style)
 // Wired so that D5 drives the bot's LEFT wheel and D6 its RIGHT wheel (left/right seen from behind).
@@ -62,6 +64,13 @@ void onDrive(int left, int right)
   lastCmdTime = millis();
 }
 
+// The link to the Linux side runs at 115200 baud, which 100 Hz of floats would nearly fill. Send whole
+// numbers in the BNO055's own units instead: 1/100 m/s^2, 1/16 deg/s, 1/16 deg, 1/16 uT. main.py scales them back.
+int whole(float value, int perUnit)
+{
+  return (int)lroundf(value * perUnit);
+}
+
 void setup()
 {
   Wire.begin();
@@ -87,28 +96,42 @@ void loop()
     appliedRight = r;
   }
 
-  if ((millis() - lastStreamTime) >= streamPeriod)
+  unsigned long now = millis();
+  if (now - lastStreamTime >= RAW_PERIOD_MS)
   {
-    lastStreamTime = millis();
+    // Keep to a fixed 10 ms grid, unless we have fallen behind
+    lastStreamTime = (now - lastStreamTime < 2 * RAW_PERIOD_MS) ? lastStreamTime + RAW_PERIOD_MS : now;
+
+    mySensor.updateAccel();         // needed in MANUAL mode for readAccelerometer()
+    mySensor.updateGyro();          // needed in MANUAL mode for readGyro()
+    mySensor.updateMag();           // needed in MANUAL mode for readMagnetometer()
+
+    // Unfused readings with their time (ms) and the drive command in force
+    Bridge.notify(
+      "imu_raw",
+      now, appliedLeft, appliedRight,
+      whole(mySensor.readAccelerometer(X_AXIS), 100), whole(mySensor.readAccelerometer(Y_AXIS), 100), whole(mySensor.readAccelerometer(Z_AXIS), 100),
+      whole(mySensor.readGyro(X_AXIS), 16), whole(mySensor.readGyro(Y_AXIS), 16), whole(mySensor.readGyro(Z_AXIS), 16),
+      whole(mySensor.readMagnetometer(X_AXIS), 16), whole(mySensor.readMagnetometer(Y_AXIS), 16), whole(mySensor.readMagnetometer(Z_AXIS), 16)
+    );
+
+    sendFused = !sendFused;
+    if (!sendFused) return;
 
     mySensor.updateEuler();
     mySensor.updateQuat();          // needed in MANUAL mode for readQuat*()
-    mySensor.updateAccel();         // needed in MANUAL mode for readAccelerometer()
     mySensor.updateLinearAccel();   // needed in MANUAL mode for readLinearAcceleration()
-    mySensor.updateGyro();          // needed in MANUAL mode for readGyro()
     mySensor.updateCalibStatus();
 
+    // Fused by the BNO055, for the dashboard
     Bridge.notify(
       "imu_data",
-      mySensor.readAccelerometer(X_AXIS),
-      mySensor.readAccelerometer(Y_AXIS),
-      mySensor.readAccelerometer(Z_AXIS),
-      mySensor.readLinearAcceleration(X_AXIS),
-      mySensor.readLinearAcceleration(Y_AXIS),
-      mySensor.readLinearAcceleration(Z_AXIS),
-      mySensor.readEulerHeading(),
-      mySensor.readEulerRoll(),
-      mySensor.readEulerPitch(),
+      whole(mySensor.readLinearAcceleration(X_AXIS), 100),
+      whole(mySensor.readLinearAcceleration(Y_AXIS), 100),
+      whole(mySensor.readLinearAcceleration(Z_AXIS), 100),
+      whole(mySensor.readEulerHeading(), 16),
+      whole(mySensor.readEulerRoll(), 16),
+      whole(mySensor.readEulerPitch(), 16),
       (int)mySensor.readSystemCalibStatus(),
       (int)mySensor.readGyroCalibStatus(),
       (int)mySensor.readAccelCalibStatus(),
@@ -117,11 +140,7 @@ void loop()
       (int)mySensor.readQuatW(),
       (int)mySensor.readQuatX(),
       (int)mySensor.readQuatY(),
-      (int)mySensor.readQuatZ(),
-      // Angular velocity (deg/s)
-      mySensor.readGyro(X_AXIS),
-      mySensor.readGyro(Y_AXIS),
-      mySensor.readGyro(Z_AXIS)
+      (int)mySensor.readQuatZ()
     );
   }
 }

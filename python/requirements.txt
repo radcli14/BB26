@@ -1,0 +1,4 @@
+# For the Kalman filter
+numpy>=2
+# Optional: lets the filter predict with the URDF in MuJoCo. Without it the "Equations" model still works.
+mujoco-core==4.2.0
