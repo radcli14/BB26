@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BNO055 Live IMU Stream – Arduino Uno Q</title>
+<title>RoboRana Live IMU Dashboard – Arduino UNO Q</title>
 <style>
   :root { --bg:#0f1115; --card:#181b22; --text:#e6e8ee; --muted:#8a90a0;
           --x:#ff5c5c; --y:#4cd97b; --z:#4c9cff; }
@@ -59,7 +59,7 @@
 </head>
 <body>
 <header>
-  <h1>BNO055 Live IMU Stream</h1>
+  <h1>RoboRana Live IMU Dashboard</h1>
   <span id="status" class="off">Disconnected</span>
 </header>
 
@@ -88,7 +88,7 @@
 </section>
 
 <div id="viewer">
-  <div id="viewerMsg">Loading BB26 model…</div>
+  <div id="viewerMsg">Loading RoboRana…</div>
   <div id="euler">
     <div><b>Heading</b><span id="h">–</span>°</div>
     <div><b>Roll</b><span id="r">–</span>°</div>
@@ -236,12 +236,15 @@
   import * as THREE from "three";
   import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
   import URDFLoader from "urdf-loader";
+  import { finish, studio, addBattery, addShield } from "./roborana/finish.js";
+  import { addWires } from "./roborana/wires.js";
 
-  // ---- Whole scene is Z-up to match the URDF and the BNO055 body frame (X forward, Y left, Z up).
+  // ---- Whole scene is Z-up, like the URDF (X forward, Y left) and the BNO055.
   THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
-  // ---- Mounting correction if the model's axes don't line up with the sensor's (degrees).
-  const MODEL_OFFSET_DEG = { x: 0, y: 0, z: 0 };
+  // ---- How the robot sits in the sensor's frame (degrees). The shield is mounted with its printed Y axis
+  // pointing forward and X to the robot's right, so the model is turned +90 about Z.
+  const MODEL_OFFSET_DEG = { x: 0, y: 0, z: 90 };
   // ---- Quaternion conventions (only needed if the model doesn't match the board):
   // CONJUGATE: set true if every rotation comes out reversed (sensor gives world->body instead of body->world).
   // WORLD_YAW_DEG: rotates the sensor's reference frame about Z, e.g. if "zero" points north instead of east.
@@ -254,6 +257,7 @@
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(window.devicePixelRatio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NeutralToneMapping;
   el.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -262,9 +266,9 @@
   camera.position.set(1.8, -2.4, 1.4);   // front-right, slightly above (looking toward +Y)
   camera.lookAt(0, 0, 0);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.5));
-  const sun = new THREE.DirectionalLight(0xffffff, 2);
-  sun.position.set(2, 4, 3);
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(studio(), 0.015).texture;   // soft room light for the PBR materials
+  const sun = new THREE.DirectionalLight(0xfff6ea, 1.5);
+  sun.position.set(2, -3, 4);
   scene.add(sun);
 
   const grid = new THREE.GridHelper(4, 16, 0x335, 0x223);
@@ -277,36 +281,39 @@
   const imuFrame = new THREE.Group();
   scene.add(imuFrame);
 
-  // ---- BB26 robot from URDF (assets/robot): STL chassis/wheels + photogrammetry GLB of the board.
+  // ---- RoboRana from its URDF (assets/roborana): one GLB per link.
   // Every mesh goes through one LoadingManager, so onLoad fires once the whole robot is in.
   const manager = new THREE.LoadingManager();
   const urdf = new URDFLoader(manager);
-  urdf.packages = { robot: "./robot" };              // package://robot/... -> assets/robot/...
-  const stlDefault = urdf.defaultMeshLoader.bind(urdf);
-  urdf.loadMeshCb = (path, mgr, material, done) => {  // urdf-loader has no GLB support built in
-    if (/\.glb$/i.test(path)) {
-      new GLTFLoader(mgr).load(path, (g) => done(g.scene), undefined, (e) => done(null, e));
-    } else {
-      stlDefault(path, mgr, material, done);
-    }
+  urdf.packages = { roborana: "./roborana" };        // package://roborana/... -> assets/roborana/...
+  urdf.loadMeshCb = (path, mgr, material, done) => { // urdf-loader has no GLB support built in
+    new GLTFLoader(mgr).load(path, (g) => done(g.scene), undefined, (e) => done(null, e));
   };
 
   // ---- Wheel animation from the drive commands (-100..100 per wheel, positive = forward).
   // Joint names and signs come from the URDF: each sign makes positive speed roll the wheel forward.
   const WHEEL_MAX_RAD_S = 50 * 2 * Math.PI / 60;    // Parallax continuous servo: ~50 RPM at full command
-  const DRIVE_RADIUS = 0.0325, TAIL_RADIUS = 0.0125; // m: drive wheel, tail-wheel ball
+  const DRIVE_RADIUS = 0.0334, TAIL_RADIUS = 0.0125; // m: drive wheel, tail-wheel ball
   const WHEELS = {
-    left:  { joint: "revolute_2__1_", sign: -1, angle: 0 },
-    right: { joint: "revolute_2",     sign: +1, angle: 0 },
-    tail:  { joint: "revolute_1",     sign: -1, angle: 0 },
+    left:  { joint: "wheel_left_joint",  sign: -1, angle: 0 },
+    right: { joint: "wheel_right_joint", sign: +1, angle: 0 },
+    tail:  { joint: "wheel_rear_joint",  sign: -1, angle: 0 },
   };
   const clock = new THREE.Clock();
 
   let robot = null;
-  urdf.load("./robot/urdf/robot.urdf", (r) => { robot = r; });
+  urdf.load("./roborana/urdf/roborana.urdf", (r) => { robot = r; });
 
   manager.onLoad = () => {
-    if (!robot) return;
+    if (!robot || robot.userData.ready) return;
+    robot.userData.ready = true;
+    // Finishes, added details and wires are worked out in the robot's own frame, so do them before it is moved
+    robot.updateMatrixWorld(true);
+    robot.traverse((o) => { if (o.isMesh) o.material = finish(o); });
+    const visual = (link) => robot.links[link].children.find((c) => c.isURDFVisual);
+    addBattery(visual("purobattery"));
+    addShield(visual("motion_shield"));
+    addWires(robot).update(() => new THREE.Vector3());
     // Center the robot on its bounding box (the rotation pivot) and scale it to ~1.5 scene units
     const box = new THREE.Box3().setFromObject(robot);
     const size = box.getSize(new THREE.Vector3());
