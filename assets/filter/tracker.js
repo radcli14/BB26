@@ -59,6 +59,6 @@ export class Tracker {
     const s = this.filter.state();
     if (this.frame === null && this.heading !== null) this.frame = this.heading - s.yaw;
     return { x: s.x, y: s.y, yaw: s.yaw, speed: s.speed, wheels: s.wheels, frame: this.frame ?? 0, epoch: this.epoch,
-             model: this.filter.model.name, models: ["equations", "mujoco"], ms: this.ms };
+             model: this.filter.model.name, models: ["equations", "mujoco"], ms: this.ms, learned: this.filter.values() };
   }
 }

@@ -10,7 +10,7 @@ from kalman import KalmanFilter
 from models import MODELS
 
 SEND_EVERY = 0.04           # s between position messages to the page
-LOG_EVERY = 10.             # s between lines of learned values in the App Lab console
+LOG_EVERY = 5.              # s between printouts of the learned values
 AVERAGE = 2                 # samples averaged into one update: 100 Hz in, 50 Hz filter, half the computing
 BEHIND, CATCH_UP = 6, 5     # with more than BEHIND samples waiting, average up to CATCH_UP
 
@@ -77,15 +77,19 @@ class Tracker(threading.Thread):
                     self._new_origin()
                 now = time.perf_counter()
                 ms = (now - t0) * 1e3 if ms is None else ms + .02 * ((now - t0) * 1e3 - ms)
-                if now - sent > SEND_EVERY:
+                report = now - logged > LOG_EVERY
+                if report or now - sent > SEND_EVERY:
                     sent = now
-                    self.send(self.message(ms))
-                if now - logged > LOG_EVERY:
+                    message = self.message(ms)
+                    if report:                              # for the browser console
+                        message["learned"] = {k: float(v) for k, v in self.filter.values().items()}
+                    self.send(message)
+                if report:
                     logged = now
                     v = self.filter.values()
                     print(f"[filter] {self.filter.model.label}: stall torque {v['torque']:.3f} N m, no-load speed "
                           f"R {v['kr'] * 60 / 2 / math.pi:.0f} L {v['kl'] * 60 / 2 / math.pi:.0f} RPM, bearing {v['bearing'] * 1e3:.1f} mN m, "
-                          f"tyre {v['tyre']:.2f}, {ms:.1f} ms per update", flush=True)
+                          f"tyre friction {v['tyre']:.2f}, {ms:.1f} ms per update", flush=True)
                 if self.requests:
                     break
 

@@ -33,6 +33,7 @@ BB26/
 ├── app.yaml              App Lab manifest (WebUI brick)
 ├── python/
 │   ├── main.py           Bridge ⇄ WebUI relay: IMU data out, drive commands in
+│   ├── health.py         Reads the board's load for the log
 │   ├── tracker.py        Runs the Kalman filter on its own thread
 │   ├── kalman.py         The filter: states, noise settings, measurement updates
 │   ├── models.py         Prediction models: simple equations, or the URDF in MuJoCo
@@ -91,11 +92,22 @@ It is an unscented Kalman filter running at 50 Hz, averaging pairs of 100 Hz sam
 | Equations | 7 mm/s | 38 mm | 1.5° |
 | MuJoCo | 7 mm/s | 63 mm | 0.9° |
 
-The filter has not been tuned on the real robot, which will do worse. The learned torque and friction values help the filter fit, but were often 50% or more off in simulation, so don't read them as measurements. They are printed in the App Lab console every 10 seconds.
+The filter has not been tuned on the real robot, which will do worse. The learned torque and friction values help the filter fit, but were often 50% or more off in simulation, so don't read them as measurements. They are printed every 5 seconds: in the browser console, and in Board mode in the App Lab console too.
 
 The filter exists twice, in Python and JavaScript, with shared tuning in `assets/filter/settings.json`. After changing either one, run `python tests/compare.py`, which checks that both give the same answers.
 
 Run the simulation on a computer with `pip install numpy mujoco-core`, then `python tests/simulate.py`.
+
+## Finding out why the board resets
+
+The UNO Q has no documented current sensor, so the app can't report watts. Instead it logs what drives power use: processor load, temperature, clock speed, readings per second, filter setting and drive command. If the kernel offers any voltage or current readings, they are included.
+
+Open the browser console on the laptop (F12) before driving. A line appears every 2 seconds, and the log stays there if the board dies. When it comes back, the console says what restarted:
+
+- **The whole board:** lost power, or Linux crashed or rebooted
+- **Only the app**, or **only the microcontroller:** the Linux side never lost power
+
+For real numbers, put a USB-C power meter between the battery and the board.
 
 ## Install on the UNO Q
 
