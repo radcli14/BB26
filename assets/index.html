@@ -52,6 +52,16 @@
   #drive label { grid-area:speed; font-size:.75rem; color:var(--muted); display:flex; align-items:center; gap:6px; }
   #drive input { flex:1; min-width:0; width:0; }
 
+  /* CAD / scan switch for the boards */
+  #board { position:absolute; left:16px; bottom:16px; margin:0; padding:0; border:1px solid #ffffff22; border-radius:10px;
+           display:flex; overflow:hidden; background:#181b22d9; font-size:.8rem; }
+  #board legend { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  #board label { padding:0 12px; min-height:44px; display:flex; align-items:center; cursor:pointer; color:var(--muted); }
+  #board input { position:absolute; opacity:0; pointer-events:none; }
+  #board label:has(:checked) { background:#4c9cff; color:#0f1115; }
+  #board label:has(:focus-visible) { outline:2px solid #fff; outline-offset:-3px; }
+  @media (max-width:600px) { #board { bottom:auto; top:88px; } }
+
   /* De-emphasized footnote */
   footer { flex:none; padding:4px 16px 6px; font-size:.7rem; color:var(--muted); display:flex; gap:14px;
            font-variant-numeric: tabular-nums; }
@@ -94,6 +104,11 @@
     <div><b>Roll</b><span id="r">–</span>°</div>
     <div><b>Pitch</b><span id="p">–</span>°</div>
   </div>
+  <fieldset id="board">
+    <legend>Board model</legend>
+    <label><input type="radio" name="board" value="cad" checked>CAD board</label>
+    <label><input type="radio" name="board" value="scan"><span id="scanLbl">Scanned board</span></label>
+  </fieldset>
   <div id="drive" aria-label="Drive controls">
     <button data-cmd="fwd"   style="grid-area:fwd"   title="Forward (↑ / W)">▲</button>
     <button data-cmd="left"  style="grid-area:left"  title="Spin left (← / A)">⟲</button>
@@ -238,6 +253,7 @@
   import URDFLoader from "urdf-loader";
   import { finish, studio, addBattery, addShield } from "./roborana/finish.js";
   import { addWires } from "./roborana/wires.js";
+  import { boardScan } from "./roborana/scan.js";
 
   // ---- Whole scene is Z-up, like the URDF (X forward, Y left) and the BNO055.
   THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
@@ -314,6 +330,16 @@
     addBattery(visual("purobattery"));
     addShield(visual("motion_shield"));
     addWires(robot).update(() => new THREE.Vector3());
+    // Board switch: CAD model or photogrammetry scan (8 MB, fetched the first time it is chosen)
+    const scan = boardScan(robot, "./roborana/meshes/ArduinoMotion.glb"), lbl = document.getElementById("scanLbl");
+    const pick = async () => {
+      const on = document.querySelector("#board input:checked").value === "scan";
+      if (on && !scan.mesh) lbl.textContent = "Loading scan…";
+      try { await scan.set(on); lbl.textContent = "Scanned board"; }
+      catch (e) { console.error(e); lbl.textContent = "Scan failed to load"; document.querySelector("#board [value=cad]").checked = true; scan.set(false); }
+    };
+    document.querySelectorAll("#board input").forEach((i) => i.addEventListener("change", (e) => { e.target.blur(); pick(); }));
+    pick();
     // Center the robot on its bounding box (the rotation pivot) and scale it to ~1.5 scene units
     const box = new THREE.Box3().setFromObject(robot);
     const size = box.getSize(new THREE.Vector3());

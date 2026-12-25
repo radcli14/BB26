@@ -93,6 +93,7 @@ export function finish(mesh) {
   if (k === "screen") return screenMat(mesh, H);
   return M[k] || mesh.material;
 }
+for (const k in M) M[k].name = k;
 // White room with one big window, as in the photos. Built Z-up like the robot.
 export function studio() {
   const s = new THREE.Scene();
