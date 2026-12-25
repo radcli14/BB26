@@ -2,8 +2,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-// Scan -> shield link frame, registered on the two header rows and the board surface.
-const SCALE = 0.86, POSITION = [-0.0020, -0.0008, -0.0035], YAW = Math.PI / 2;
+// Scan -> shield link frame, registered in plan on the two header rows; height set by eye against the real robot.
+const SCALE = 0.86, POSITION = [-0.0020, -0.0008, 0.0015], YAW = Math.PI / 2;
 
 // Call after finishes and added details are in place. Returns { set(on), on, mesh }.
 export function boardScan(robot, url, onMesh = () => {}) {
