@@ -10,6 +10,7 @@ the motors, command lag and lost samples. It is still MuJoCo, so the real robot 
 import math
 import sys
 import time
+from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "python"))
 import roborana as rr  # noqa: E402
 from kalman import KalmanFilter, wrap  # noqa: E402
 from models import EquationModel, MuJoCoModel  # noqa: E402
+from tracker import take  # noqa: E402
 
 DT = .01
 #        seconds, left, right
@@ -25,7 +27,21 @@ DRIVE = [(2, 0, 0), (2, .5, .5), (1, 0, 0), (1.5, -.5, .5), (.7, 0, 0), (2, 1, 1
          (.7, 0, 0), (2, -.5, -.5), (1, 0, 0), (2.5, .5, .5), (.6, .5, -.5), (2, .8, .8), (1, 0, 0), (1.2, -.5, .5), (3, .5, .5), (2, 0, 0)]
 
 
-def drive(seed):
+def soft_start(plan, step=.05):
+    """The command every 10 ms, raised in steps like ramp() in the sketch. Drives and stops as in plan."""
+    out, a = [], [0., 0.]
+    for u in plan:
+        for i in (0, 1):
+            if u[i] == 0:
+                a[i] = 0.
+                continue
+            a[i] = 0. if a[i] * u[i] <= 0 else a[i]
+            a[i] = u[i] if abs(u[i]) <= abs(a[i]) + step else math.copysign(abs(a[i]) + step, u[i])
+        out.append((round(a[0], 2), round(a[1], 2)))
+    return out
+
+
+def drive(seed, soft=True):
     rng = np.random.default_rng(seed)
     sim = MuJoCoModel(timestep=.001)
     m, d, mj = sim.m, sim.d, sim.mj
@@ -48,7 +64,10 @@ def drive(seed):
     r = rr.Robot().sensor + rng.normal(0, .003, 3)
     vel, acc = np.zeros(6), np.zeros(6)
     plan = [(sum(s[0] for s in DRIVE[:i]), (s[2], s[1])) for i, s in enumerate(DRIVE)]
-    at = lambda t: next((u for a, u in reversed(plan) if t >= a), (0, 0))
+    want = lambda t: next((u for a, u in reversed(plan) if t >= a), (0, 0))
+    table = [want(k * DT) for k in range(int(sum(s[0] for s in DRIVE) / DT) + 2)]
+    table = soft_start(table) if soft else table
+    at = lambda t: table[max(0, int(t / DT + 1e-6))]
     lp_a, lp_g = np.array([0, 0, 9.81]), np.zeros(3)                # the chip's 62.5 Hz and 32 Hz filters
     ka, kg = 1 - math.exp(-2 * math.pi * 62.5 * .001), 1 - math.exp(-2 * math.pi * 32 * .001)
     truth, samples, prev, freq = [], [], None, rng.uniform(20, 140, 3)
@@ -83,11 +102,14 @@ def drive(seed):
 
 def score(model, truth, samples, p, compass=True):
     f = KalmanFilter(model)
-    est, took = [], 0
+    est, took, waiting = [], 0, deque()
     for s in samples:
         if s:
+            waiting.append(s)
+        if len(waiting) >= 2:                                       # as the tracker does
+            t, u, accel, gyro, mag = take(waiting)
             t0 = time.perf_counter()
-            f.update(s[0], s[1], s[2], s[3], s[4] if compass else None)
+            f.update(t, u, accel, gyro, mag if compass else None)
             took += time.perf_counter() - t0
         q = f.state()
         est.append([q["x"], q["y"], q["yaw"], q["speed"], q["sd"]["position"]])

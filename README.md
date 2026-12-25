@@ -6,10 +6,10 @@ BB26 is a Parallax BOE-Bot chassis and servos brought back to life on an **Ardui
 
 ## Features
 
-- **Live IMU dashboard:** acceleration, linear acceleration (gravity removed) and angular velocity, streamed at 50 Hz
+- **Live IMU dashboard:** acceleration, linear acceleration (gravity removed) and angular velocity, streamed at 25 Hz
 - **3D orientation:** the full RoboRana robot, loaded from its URDF with realistic PBR materials, rotated by the sensor-fusion quaternion in a Z-up ENU frame. Its wheels turn with the drive commands
 - **Web drive controls:** forward, backward, spin left and spin right buttons, a speed slider, arrow keys / WASD, and Space to stop
-- **Speed and position:** a Kalman filter estimates them from the IMU and the drive commands. The dashboard shows the speed in mm/s, and the robot drives across the 3D grid leaving spheres that shrink away over 3 seconds
+- **Speed and position:** a Kalman filter estimates them from the IMU and the drive commands. The dashboard shows the speed in mm/s, and the robot drives across the 3D grid leaving spheres that shrink away over 30 seconds
 - **Fail-safe stop:** the wheels stop if drive commands stop arriving for 500 ms, and a stopped wheel gets no servo pulses at all, so there is no creep from imperfect trim
 
 ## Hardware
@@ -19,7 +19,8 @@ BB26 is a Parallax BOE-Bot chassis and servos brought back to life on an **Ardui
 | Arduino UNO Q | MCU runs the sketch; Linux runs Python and the web UI |
 | Arduino 9 Axes Motion Shield | BNO055 over I2C, in NDOF fusion mode |
 | 2× Parallax continuous-rotation servos | Left wheel on **D5** (shield OUT5), right wheel on **D6** (shield OUT6) |
-| 5–6 V servo supply (recommended) | Tie its ground to the board's ground |
+| 5 V, 3 A USB-C supply | What Arduino specifies for the board. A 2 A battery can sag and reset it when motors, Wi-Fi and processor peak together |
+| 5–6 V servo supply (recommended) | Separate from the board's battery, with the grounds tied together |
 
 > **Check the servo plug against the shield's 3-pin connectors before powering up.** The shield's TinkerKit connectors carry the signal on the middle pin, but a servo plug has power (red) in the middle. Use jumper wires if they don't match.
 
@@ -66,18 +67,18 @@ The robot is RoboRana: a BOE-Bot chassis and servos carrying the UNO Q, motion s
 
 ## Kalman filter
 
-An unscented Kalman filter runs on the Linux side at 100 Hz. It uses the raw accelerometer, gyro and magnetometer readings (not the BNO055's fused outputs, which come from the same readings) and the drive command in force.
+An unscented Kalman filter runs on the Linux side at 50 Hz, averaging pairs of 100 Hz samples. It uses the raw accelerometer, gyro and magnetometer readings (not the BNO055's fused outputs, which come from the same readings) and the drive command in force.
 
 - **States:** speed, turn rate, wheel speeds, position, heading, roll and pitch, accelerometer and gyro bias, magnetic heading reference, and five learned values: stall torque, the no-load speed of each servo, bearing friction and tyre friction. The torque and speeds start at the servo data sheet values, scaled to 5 V. The frictions start at guesses.
-- **Prediction model:** choose it in the dashboard. *Equations* is a short hand-written model using the URDF's mass and geometry. *MuJoCo* simulates the URDF itself and needs about 3 times the computing time or more. If MuJoCo can't be loaded, only *Equations* is offered.
+- **Prediction model:** choose it in the dashboard. *Equations* is a short hand-written model using the URDF's mass and geometry. *MuJoCo* simulates the URDF itself and needs about 3 times the computing time or more. It loads the first time you choose it, and is only offered if it is installed.
 - **Reset position:** makes the current place and heading the new zero, and keeps what has been learned.
 
 **Limits.** The robot has no wheel sensors, so nothing measures speed or position directly and the position drifts as it drives. On 20 simulated robots with different motors and friction, after about 1.1 m of driving:
 
 | Model | Speed error | Final position error | Heading error |
 |---|---|---|---|
-| Equations | 7 mm/s | 41 mm | 1.6° |
-| MuJoCo | 11 mm/s | 83 mm | 0.7° |
+| Equations | 7 mm/s | 38 mm | 1.5° |
+| MuJoCo | 7 mm/s | 63 mm | 0.9° |
 
 The filter has not been tuned on the real robot, which will do worse. The learned torque and friction values help the filter fit, but were often 50% or more off in simulation, so don't read them as measurements. They are printed in the App Lab console every 10 seconds.
 
@@ -114,6 +115,8 @@ The 3D viewer loads three.js and urdf-loader from a CDN, so the device viewing t
 |---|---|---|
 | `sketch.ino` | `LEFT_STOP_US`, `RIGHT_STOP_US` | Balance low-speed forward vs. backward |
 | `sketch.ino` | `SPEED_RANGE_US` | Pulse offset at full speed (default ±200 µs) |
+| `sketch.ino` | `RAMP_STEP` | Soft start, % per 10 ms (default 5, so 0.2 s to full speed). Smaller means lower current peaks |
+| `sketch.ino` | `FUSED_EVERY` | Dashboard data rate: 100 Hz divided by this |
 | `sketch.ino` | `DRIVE_TIMEOUT_MS` | Fail-safe stop delay (default 500 ms) |
 | `kalman.py` | `COMMAND_DELAY` | Seconds from a command to motion (default 25 ms). The most important one to measure on the robot |
 | `kalman.py` | `WALK`, `ACCEL_NOISE` | How much the filter trusts the model and the accelerometer |

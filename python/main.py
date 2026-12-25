@@ -26,7 +26,7 @@ def on_imu_raw(ms, left, right, ax, ay, az, gx, gy, gz, mx, my, mz):
 
 
 def on_imu_data(lx, ly, lz, heading, roll, pitch, c_sys, c_gyro, c_acc, c_mag, qw, qx, qy, qz):
-    """50 Hz: the BNO055's fused outputs, passed on to the dashboard with the latest raw readings."""
+    """25 Hz: the BNO055's fused outputs, passed on to the dashboard with the latest raw readings."""
     tracker.orientation(qw, qx, qy, qz)
     ui.send_message("imu", {
         "accel":   raw["accel"],

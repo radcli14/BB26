@@ -1,7 +1,7 @@
 /****************************************************************************
 * sketch.ino
 * Streams BNO055 readings to the Linux side over Bridge: raw at 100 Hz for the
-* Kalman filter, fused at 50 Hz for the dashboard. Drives the two servos.
+* Kalman filter, fused at 25 Hz for the dashboard. Drives the two servos.
 ****************************************************************************/
 
 #include <Arduino_RouterBridge.h>
@@ -12,7 +12,8 @@
 NineAxesMotion mySensor;
 unsigned long lastStreamTime = 0;
 const unsigned long RAW_PERIOD_MS = 10;   // 100 Hz, the BNO055's fastest rate in NDOF mode
-bool sendFused = false;                   // every second pass, so 50 Hz
+const int FUSED_EVERY = 4;                // every fourth pass, so 25 Hz: less Wi-Fi traffic
+int pass = 0;
 
 // --- Drive servos (continuous rotation, BOE-Bot style)
 // Wired so that D5 drives the bot's LEFT wheel and D6 its RIGHT wheel (left/right seen from behind).
@@ -57,6 +58,21 @@ volatile int cmdLeft = 0, cmdRight = 0;
 volatile unsigned long lastCmdTime = 0;
 int appliedLeft = 0, appliedRight = 0;
 
+// Soft start: raise the command in steps, so both motors don't pull their starting current at once
+// and brown out a small battery. Stopping and slowing down are immediate.
+const int RAMP_STEP = 5;                  // % per RAMP_PERIOD_MS: 0 to 100% takes 200 ms
+const unsigned long RAMP_PERIOD_MS = 10;
+unsigned long lastRampTime = 0;
+
+int ramp(int applied, int target)
+{
+  if (target == 0) return 0;
+  if ((applied > 0) != (target > 0)) applied = 0;               // starting, or reversing: begin from rest
+  if (abs(target) <= abs(applied)) return target;
+  int next = min(abs(applied) + RAMP_STEP, abs(target));
+  return target > 0 ? next : -next;
+}
+
 void onDrive(int left, int right)
 {
   cmdLeft = left;
@@ -89,8 +105,12 @@ void loop()
   // Apply the latest drive command in the main loop; stop if commands go stale
   int l = cmdLeft, r = cmdRight;
   if (millis() - lastCmdTime > DRIVE_TIMEOUT_MS) { l = 0; r = 0; }
-  if (l != appliedLeft || r != appliedRight)
+  bool stopping = (l == 0 && appliedLeft != 0) || (r == 0 && appliedRight != 0);   // never wait to stop
+  if ((l != appliedLeft || r != appliedRight) && (stopping || millis() - lastRampTime >= RAMP_PERIOD_MS))
   {
+    lastRampTime = millis();
+    l = ramp(appliedLeft, l);
+    r = ramp(appliedRight, r);
     drive(l, r);
     appliedLeft = l;
     appliedRight = r;
@@ -115,8 +135,8 @@ void loop()
       whole(mySensor.readMagnetometer(X_AXIS), 16), whole(mySensor.readMagnetometer(Y_AXIS), 16), whole(mySensor.readMagnetometer(Z_AXIS), 16)
     );
 
-    sendFused = !sendFused;
-    if (!sendFused) return;
+    if (++pass < FUSED_EVERY) return;
+    pass = 0;
 
     mySensor.updateEuler();
     mySensor.updateQuat();          // needed in MANUAL mode for readQuat*()

@@ -7,12 +7,22 @@ from collections import deque
 import numpy as np
 
 from kalman import KalmanFilter
-from models import load_models
+from models import MODELS
 
 SEND_EVERY = 0.04           # s between position messages to the page
 LOG_EVERY = 10.             # s between lines of learned values in the App Lab console
-MERGE_ABOVE = 5             # samples waiting before the thread starts averaging them to catch up
-MERGE_SPAN = 0.05           # s, the longest stretch averaged into one update
+AVERAGE = 2                 # samples averaged into one update: 100 Hz in, 50 Hz filter, half the computing
+BEHIND, CATCH_UP = 6, 5     # with more than BEHIND samples waiting, average up to CATCH_UP
+
+
+def take(samples):
+    """Pop the next few samples and average them. Never averages across a change of command or a gap."""
+    first = samples.popleft()
+    most = AVERAGE if len(samples) < BEHIND else CATCH_UP
+    group = [first]
+    while samples and len(group) < most and samples[0][1] == first[1] and 0 < samples[0][0] - first[0] < 0.05:
+        group.append(samples.popleft())
+    return (group[-1][0], first[1], *(np.mean([g[i] for g in group], axis=0) for i in (2, 3, 4)))
 
 
 class Tracker(threading.Thread):
@@ -42,8 +52,8 @@ class Tracker(threading.Thread):
 
     # ---- the thread
     def run(self):
-        self.models, self.why = load_models()
-        print(f"[filter] models: {', '.join(self.models)}" + (f" (no MuJoCo: {self.why})" if self.why else ""), flush=True)
+        self.offered, self.models = list(MODELS), {"equations": MODELS["equations"]()}
+        print(f"[filter] models: {', '.join(self.offered)}", flush=True)
         self.filter = KalmanFilter(self.models["equations"])
         self.samples.clear()
         sent = logged = 0.
@@ -53,8 +63,8 @@ class Tracker(threading.Thread):
             self.ready.clear()
             while self.requests:
                 self._do(*self.requests.popleft())
-            while self.samples:
-                s = self._next()
+            while len(self.samples) >= AVERAGE:
+                s = take(self.samples)
                 t0 = time.perf_counter()
                 try:
                     self.filter.update(*s)
@@ -79,20 +89,18 @@ class Tracker(threading.Thread):
                 if self.requests:
                     break
 
-    def _next(self):
-        first = self.samples.popleft()
-        if len(self.samples) < MERGE_ABOVE:
-            return first
-        group = [first]
-        while self.samples and self.samples[0][1] == first[1] and 0 < self.samples[0][0] - first[0] < MERGE_SPAN:
-            group.append(self.samples.popleft())
-        return (group[-1][0], first[1], *(np.mean([g[i] for g in group], axis=0) for i in (2, 3, 4)))
-
     def _do(self, what, value):
         if what == "reset":
             self.filter.reset_position()
             self._new_origin()
-        elif what == "model" and self.models.get(value):
+        elif what == "model" and value in self.offered:
+            if value not in self.models:
+                try:
+                    self.models[value] = MODELS[value]()
+                except Exception as e:                  # broken install: stay with the model in use
+                    self.offered.remove(value)
+                    print(f"[filter] could not load {value}: {type(e).__name__}: {e}", flush=True)
+                    return
             self.filter.model = self.models[value]
             print(f"[filter] predicting with {self.filter.model.label}", flush=True)
 
@@ -108,4 +116,4 @@ class Tracker(threading.Thread):
         s = self.filter.state()
         return {"x": float(s["x"]), "y": float(s["y"]), "yaw": float(s["yaw"]), "speed": float(s["speed"]),
                 "wheels": [float(w) for w in s["wheels"]], "frame": self._frame(), "epoch": self.epoch,
-                "model": self.filter.model.name, "models": list(self.models), "why": self.why, "ms": round(ms, 2)}
+                "model": self.filter.model.name, "models": self.offered, "ms": round(ms, 2)}

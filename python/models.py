@@ -7,6 +7,7 @@ step(S, u, dt): S is 9 x N, one column per sigma point, rows
 u = (right, left) command in -1..1. Returns the new v, w, wr, wl and the displacement dx, dy, dyaw
 in the robot's starting frame, as 7 x N.
 """
+import importlib.util
 import math
 import re
 
@@ -129,12 +130,6 @@ class MuJoCoModel:
         return out
 
 
-def load_models():
-    """{name: model or None}, plus why MuJoCo is missing, if it is."""
-    robot = Robot()
-    models, why = {"equations": EquationModel(robot)}, ""
-    try:
-        models["mujoco"] = MuJoCoModel(robot)
-    except Exception as e:                          # not installed, or no build for this board
-        why = f"{type(e).__name__}: {e}"
-    return models, why
+MODELS = {"equations": EquationModel}
+if importlib.util.find_spec("mujoco"):              # only offered if installed, only loaded when chosen
+    MODELS["mujoco"] = MuJoCoModel

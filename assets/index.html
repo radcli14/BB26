@@ -154,7 +154,7 @@
 <!-- Served by the App Lab WebUI brick -->
 <script src="libs/socket.io.min.js"></script>
 <script>
-  const N = 250;                       // 5 s of history at 50 Hz
+  const N = 125;                       // 5 s of history at 25 Hz
   const $ = id => document.getElementById(id);
   const hist = { acc: [[],[],[]], lin: [[],[],[]], gyr: [[],[],[]] };
   let latest = null, count = 0;
@@ -338,9 +338,9 @@
   scene.add(imuFrame);
 
   // ---- Position from the Kalman filter. The robot drives across the grid; camera and grid follow it.
-  // A sphere is dropped at the robot's origin (middle of the drive axle) every TRAIL_EVERY seconds and
-  // shrinks to nothing over TRAIL_LIFE seconds.
-  const TRAIL_EVERY = 0.2, TRAIL_LIFE = 3, TRAIL_RADIUS = 0.006;    // s, s, m
+  // A sphere is dropped at the robot's origin (middle of the drive axle) every TRAIL_EVERY seconds
+  // while it moves, and shrinks to nothing over TRAIL_LIFE seconds.
+  const TRAIL_EVERY = 0.2, TRAIL_LIFE = 30, TRAIL_RADIUS = 0.006;    // s, s, m
   const CELL = 0.05;                                                // m, one grid square
   let k = 1, axle = null, epoch = null, sinceDrop = 0;              // k: scene units per meter
   const at = new THREE.Vector3(), eye = camera.position.clone(), trail = [];
@@ -379,7 +379,8 @@
       if (left <= 0) { scene.remove(b); trail.splice(i, 1); } else b.scale.setScalar(TRAIL_RADIUS * k * left);
     }
     sinceDrop += dt;
-    if (axle && t && sinceDrop >= TRAIL_EVERY) { sinceDrop = 0; drop(); }
+    const last = trail.at(-1);
+    if (axle && t && sinceDrop >= TRAIL_EVERY && (!last || Math.hypot(at.x - last.position.x, at.y - last.position.y) > 0.003 * k)) { sinceDrop = 0; drop(); }
   }
 
   // ---- RoboRana from its URDF (assets/roborana): one GLB per link.
