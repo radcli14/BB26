@@ -10,6 +10,7 @@ from kalman import KalmanFilter
 from models import MODELS
 
 SEND_EVERY = 0.04           # s between position messages to the page
+LEARNED_EVERY = 1.          # s between learned values sent to the page
 LOG_EVERY = 5.              # s between printouts of the learned values
 AVERAGE = 2                 # samples averaged into one update: 100 Hz in, 50 Hz filter, half the computing
 BEHIND, CATCH_UP = 6, 5     # with more than BEHIND samples waiting, average up to CATCH_UP
@@ -56,7 +57,7 @@ class Tracker(threading.Thread):
         print(f"[filter] models: {', '.join(self.offered)}", flush=True)
         self.filter = KalmanFilter(self.models["equations"])
         self.samples.clear()
-        sent = logged = 0.
+        sent = logged = learned = 0.
         ms = None
         while True:
             self.ready.wait()
@@ -78,10 +79,11 @@ class Tracker(threading.Thread):
                 now = time.perf_counter()
                 ms = (now - t0) * 1e3 if ms is None else ms + .02 * ((now - t0) * 1e3 - ms)
                 report = now - logged > LOG_EVERY
-                if report or now - sent > SEND_EVERY:
+                if now - sent > SEND_EVERY:
                     sent = now
                     message = self.message(ms)
-                    if report:                              # for the browser console
+                    if now - learned > LEARNED_EVERY:
+                        learned = now
                         message["learned"] = {k: float(v) for k, v in self.filter.values().items()}
                     self.send(message)
                 if report:

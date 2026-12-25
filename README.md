@@ -92,7 +92,7 @@ It is an unscented Kalman filter running at 50 Hz, averaging pairs of 100 Hz sam
 | Equations | 7 mm/s | 38 mm | 1.5° |
 | MuJoCo | 7 mm/s | 63 mm | 0.9° |
 
-The filter has not been tuned on the real robot, which will do worse. The learned torque and friction values help the filter fit, but were often 50% or more off in simulation, so don't read them as measurements. They are printed every 5 seconds: in the browser console, and in Board mode in the App Lab console too.
+The filter has not been tuned on the real robot, which will do worse. The learned torque and friction values help the filter fit, but were often 50% or more off in simulation, so don't read them as measurements. The dashboard shows them next to their starting values while the filter is on. They are also printed every 5 seconds: in the browser console, and in Board mode in the App Lab console too.
 
 The filter exists twice, in Python and JavaScript, with shared tuning in `assets/filter/settings.json`. After changing either one, run `python tests/compare.py`, which checks that both give the same answers.
 

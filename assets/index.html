@@ -78,6 +78,14 @@
   #track .row label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   @media (max-width:600px) { #track button, #track select { width:106px; padding:0 6px; } #track .speed { font-size:1.6rem; } #track .pos { margin-bottom:4px; } }
 
+  /* Motor and friction values learned by the filter */
+  #learned { position:absolute; top:92px; left:16px; border-collapse:collapse; font-size:.8rem; line-height:1.5; font-variant-numeric:tabular-nums; pointer-events:none; }
+  #learned[hidden] { display:none; }
+  #learned th { font-weight:400; color:var(--muted); text-align:left; padding:0 12px 0 0; }
+  #learned td { text-align:right; padding:0 0 0 8px; color:#e6e8eecc; white-space:nowrap; }
+  #learned .was { color:var(--muted); }
+  @media (max-width:600px) { #learned { top:154px; left:10px; padding:4px 6px; font-size:.7rem; background:#181b22d9; border-radius:8px; border-collapse:separate; border-spacing:0; } #learned .was, #learned thead { display:none; } #learned th { padding-right:4px; } #learned td { padding-left:2px; } }
+
   /* De-emphasized footnote */
   footer { flex:none; padding:4px 16px 6px; font-size:.7rem; color:var(--muted); display:flex; gap:14px;
            font-variant-numeric: tabular-nums; }
@@ -120,6 +128,16 @@
     <div><b>Roll</b><span id="r">–</span>°</div>
     <div><b>Pitch</b><span id="p">–</span>°</div>
   </div>
+  <table id="learned" hidden aria-label="Motor and friction values learned by the filter">
+    <thead><tr><th></th><th scope="col" style="text-align:right;padding:0">now</th><td class="was">start</td></tr></thead>
+    <tbody>
+      <tr><th scope="row">Stall torque</th><td><span id="vTorque">–</span> N·m</td><td class="was" id="sTorque"></td></tr>
+      <tr><th scope="row">Speed left</th><td><span id="vKl">–</span> RPM</td><td class="was" id="sKl"></td></tr>
+      <tr><th scope="row">Speed right</th><td><span id="vKr">–</span> RPM</td><td class="was" id="sKr"></td></tr>
+      <tr><th scope="row">Bearing</th><td><span id="vBearing">–</span> mN·m</td><td class="was" id="sBearing"></td></tr>
+      <tr><th scope="row">Tyre friction</th><td><span id="vTyre">–</span></td><td class="was" id="sTyre"></td></tr>
+    </tbody>
+  </table>
   <div id="track" data-mode="off">
     <fieldset id="filter" class="switch">
       <legend>Kalman filter for speed and position</legend>
@@ -199,6 +217,7 @@
     mode = m;
     window.pose = null;                   // the 3D view goes back to the start and clears the trail
     $("track").dataset.mode = m;
+    $("learned").hidden = true;
     ["spd", "px", "py"].forEach(id => { $(id).textContent = "–"; });
     $("fms").textContent = m === "off" ? "off" : "starting";
     $("model").value = "equations";
@@ -232,6 +251,7 @@
     opt.disabled = !d.models.includes("mujoco");
     opt.textContent = opt.disabled ? "MuJoCo (not installed)" : "MuJoCo";
     if (document.activeElement !== $("model") && !$("model").disabled) $("model").value = d.model;
+    showLearned(d.learned);
     logLearned(d.learned);
   }
   socket.on("track", d => { if (mode === "board") showTrack(d); });
@@ -257,6 +277,14 @@
     const k = s.motor.supply / 6, rpm = s.motor.no_load_rpm * k;
     return { torque: s.motor.stall_torque * k, kr: rpm, kl: rpm, bearing: s.motor.bearing_friction, tyre: s.motor.tyre_friction };
   }).catch(() => null);
+  const SHOW = { Torque: ["torque", 1, 3], Kl: ["kl", 1, 1], Kr: ["kr", 1, 1], Bearing: ["bearing", 1e3, 1], Tyre: ["tyre", 1, 2] };   // name, scale, decimals
+  START.then(s => { if (s) for (const [id, [k, scale, digits]] of Object.entries(SHOW)) $("s" + id).textContent = (s[k] * scale).toFixed(digits); });
+  function showLearned(v) {
+    if (!v) return;
+    const rpm = 60 / (2 * Math.PI), now = { ...v, kr: v.kr * rpm, kl: v.kl * rpm };
+    for (const [id, [k, scale, digits]] of Object.entries(SHOW)) $("v" + id).textContent = (now[k] * scale).toFixed(digits);
+    $("learned").hidden = false;
+  }
   let learnedAt = 0;
   async function logLearned(v) {
     if (!v || performance.now() - learnedAt < 4500) return;
